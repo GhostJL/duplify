@@ -1,0 +1,6 @@
+﻿  La referencia COM 'WMPLib.1.0' es el ensamblado de interoperabilidad del control ActiveX 'AxWMPLib.1.0' pero estaba marcada para su vinculación por el compilador con la marca /link. Esta referencia COM se tratará como una referencia y no se vinculará.
+  MainWindow.cpp
+C:\Users\jgd15\Desktop\Visual Studio\Duplify\Duplify\MainWindow.cpp(270,20): warning C4244: 'inicializando': conversión de '__int64' a 'double'; posible pérdida de datos
+C:\Users\jgd15\Desktop\Visual Studio\Duplify\Duplify\MainWindow.cpp(395,20): warning C4244: 'inicializando': conversión de '__int64' a 'double'; posible pérdida de datos
+  MainWindow.obj : se encontró un módulo MSIL; vinculación incremental deshabilitada para MSIL; ejecutando vínculo completo
+  Duplify.vcxproj -> C:\Users\jgd15\Desktop\Visual Studio\Duplify\x64\Debug\Duplify.exe

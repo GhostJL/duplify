@@ -267,7 +267,7 @@ namespace Duplify {
 
     String^ MainWindow::FormatFileSize(long long bytes, bool includeUnits) {
         array<String^>^ sizes = { "B", "KB", "MB", "GB", "TB" };
-        double len = bytes;
+        double len = static_cast<double>(bytes);
         int order = 0;
 
         while (len >= 1024 && order < sizes->Length - 1) {
@@ -392,7 +392,7 @@ namespace Duplify {
 
     void MainWindow::UpdateStats() {
         array<String^>^ sizes = { "B", "KB", "MB", "GB", "TB" };
-        double len = totalDuplicateSize;
+        double len = static_cast<double>(totalDuplicateSize);
         int order = 0;
 
         while (len >= 1024 && order < sizes->Length - 1) {

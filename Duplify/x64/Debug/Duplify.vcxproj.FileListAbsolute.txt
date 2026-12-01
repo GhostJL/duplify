@@ -2,3 +2,7 @@ C:\Users\jgd15\Desktop\Visual Studio\Duplify\Duplify\x64\Debug\Duplify.vcxproj.A
 C:\Users\jgd15\Desktop\Visual Studio\Duplify\Duplify\x64\Debug\Duplify.vcxproj.ResolveComReference.cache
 C:\Users\jgd15\Desktop\Visual Studio\Duplify\Duplify\x64\Debug\Duplify.MainWindow.resources
 C:\Users\jgd15\Desktop\Visual Studio\Duplify\Duplify\x64\Debug\Duplify.vcxproj.GenerateResource.cache
+C:\Users\jgd15\Desktop\vs\duplify\Duplify\x64\Debug\Duplify.vcxproj.AssemblyReference.cache
+C:\Users\jgd15\Desktop\vs\duplify\Duplify\x64\Debug\Duplify.vcxproj.ResolveComReference.cache
+C:\Users\jgd15\Desktop\vs\duplify\Duplify\x64\Debug\Duplify.MainWindow.resources
+C:\Users\jgd15\Desktop\vs\duplify\Duplify\x64\Debug\Duplify.vcxproj.GenerateResource.cache

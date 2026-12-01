@@ -3101,7 +3101,6 @@ Interface WMPLib.IAppDispatch: AutoLayout, AnsiClass, Class, Public, ClassSemant
     set_settingsVisible(Boolean(In)): PrivateScope, Public, Virtual, HideBySig, VtableLayoutMask, Abstract, SpecialName
     get_playlistVisible(): PrivateScope, Public, Virtual, HideBySig, VtableLayoutMask, Abstract, SpecialName
     set_playlistVisible(Boolean(In)): PrivateScope, Public, Virtual, HideBySig, VtableLayoutMask, Abstract, SpecialName
-    gotoSkinMode(): PrivateScope, Public, Virtual, HideBySig, VtableLayoutMask, Abstract
     gotoPlayerMode(): PrivateScope, Public, Virtual, HideBySig, VtableLayoutMask, Abstract
     gotoLibraryMode(Int32(In)): PrivateScope, Public, Virtual, HideBySig, VtableLayoutMask, Abstract
     navigatePrevious(): PrivateScope, Public, Virtual, HideBySig, VtableLayoutMask, Abstract
@@ -3926,6 +3925,7 @@ Interface WMPLib.IWMPNowPlayingHelperDispatch: AutoLayout, AnsiClass, Class, Pub
     Boolean playerModeAlbumArtSelected 'get ' : 
     Boolean inFullScreen 'get ' : 
     Int32 resourceIdForDpi [Int32] 'get ' : 
+    Double textScaleFactor 'get ' : 
   Methods:
     get_viewFriendlyName(String(In, HasFieldMarshal)): PrivateScope, Public, Virtual, HideBySig, VtableLayoutMask, Abstract, SpecialName
     get_viewPresetCount(String(In, HasFieldMarshal)): PrivateScope, Public, Virtual, HideBySig, VtableLayoutMask, Abstract, SpecialName
@@ -4027,6 +4027,7 @@ Interface WMPLib.IWMPNowPlayingHelperDispatch: AutoLayout, AnsiClass, Class, Pub
     get_inFullScreen(): PrivateScope, Public, Virtual, HideBySig, VtableLayoutMask, Abstract, SpecialName
     syncToAlbumArt(Object(In, HasFieldMarshal), Int32(In), String(In, HasFieldMarshal)): PrivateScope, Public, Virtual, HideBySig, VtableLayoutMask, Abstract
     get_resourceIdForDpi(Int32(In)): PrivateScope, Public, Virtual, HideBySig, VtableLayoutMask, Abstract, SpecialName
+    get_textScaleFactor(): PrivateScope, Public, Virtual, HideBySig, VtableLayoutMask, Abstract, SpecialName
 Interface WMPLib.IWMPNowDoingDispatch: AutoLayout, AnsiClass, Class, Public, ClassSemanticsMask, Abstract, Import
   Properties:
     Int32 DPI  'get ' : 

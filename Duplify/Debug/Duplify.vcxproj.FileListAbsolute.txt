@@ -1,0 +1,4 @@
+C:\Users\jgd15\Desktop\vs\duplify\Duplify\Debug\Duplify.vcxproj.AssemblyReference.cache
+C:\Users\jgd15\Desktop\vs\duplify\Duplify\Debug\Duplify.vcxproj.ResolveComReference.cache
+C:\Users\jgd15\Desktop\vs\duplify\Duplify\Debug\Duplify.MainWindow.resources
+C:\Users\jgd15\Desktop\vs\duplify\Duplify\Debug\Duplify.vcxproj.GenerateResource.cache

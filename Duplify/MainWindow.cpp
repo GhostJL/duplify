@@ -158,36 +158,46 @@ namespace Duplify {
                 files[i]->Name, scores[i], files[i]->CreationTime);
         }
 
-        // Encontrar el mejor candidato con criterios de desempate
+        // Encontrar el mejor candidato con criterios de desempate deterministas
         int bestIndex = 0;
         for (int i = 1; i < files->Count; i++) {
             if (scores[i] > scores[bestIndex]) {
                 bestIndex = i;
+                continue;
             }
-            else if (scores[i] == scores[bestIndex]) {
-                // Criterios de desempate en orden de prioridad:
+            if (scores[i] < scores[bestIndex]) {
+                continue;
+            }
 
-                // 1. Más antiguo
-                if (files[i]->CreationTime < files[bestIndex]->CreationTime) {
+            FileInfo^ candidate = files[i];
+            FileInfo^ current = files[bestIndex];
+
+            if (candidate->CreationTime < current->CreationTime) {
+                bestIndex = i;
+            }
+            else if (candidate->CreationTime == current->CreationTime) {
+                if (candidate->LastWriteTime < current->LastWriteTime) {
                     bestIndex = i;
                 }
-                // 2. Misma fecha, preferir el más grande
-                else if (files[i]->CreationTime == files[bestIndex]->CreationTime &&
-                    files[i]->Size > files[bestIndex]->Size) {
-                    bestIndex = i;
-                }
-                // 3. Mismo tamaño, preferir sin patrones de copia en el nombre
-                else if (files[i]->Size == files[bestIndex]->Size) {
-                    String^ name1 = files[i]->Name->ToLower();
-                    String^ name2 = files[bestIndex]->Name->ToLower();
-
-                    bool hasCopyPattern1 = name1->Contains("copy") || name1->Contains("bak") ||
-                        name1->Contains("(1)") || name1->Contains("(2)");
-                    bool hasCopyPattern2 = name2->Contains("copy") || name2->Contains("bak") ||
-                        name2->Contains("(1)") || name2->Contains("(2)");
-
-                    if (!hasCopyPattern1 && hasCopyPattern2) {
+                else if (candidate->LastWriteTime == current->LastWriteTime) {
+                    if (candidate->Size > current->Size) {
                         bestIndex = i;
+                    }
+                    else if (candidate->Size == current->Size) {
+                        String^ candidateName = candidate->Name->ToLower();
+                        String^ currentName = current->Name->ToLower();
+
+                        bool candidateIsCopy = candidateName->Contains("copy") || candidateName->Contains("bak") ||
+                            candidateName->Contains("(1)") || candidateName->Contains("(2)");
+                        bool currentIsCopy = currentName->Contains("copy") || currentName->Contains("bak") ||
+                            currentName->Contains("(1)") || currentName->Contains("(2)");
+
+                        if (candidateIsCopy != currentIsCopy) {
+                            if (!candidateIsCopy) bestIndex = i;
+                        }
+                        else if (String::Compare(candidate->FullPath, current->FullPath, true) < 0) {
+                            bestIndex = i;
+                        }
                     }
                 }
             }
@@ -242,17 +252,19 @@ namespace Duplify {
 
     String^ MainWindow::CalculateFileHash(String^ filePath) {
         try {
-            FileStream^ stream = gcnew FileStream(filePath, FileMode::Open, FileAccess::Read);
+            FileStream^ stream = gcnew FileStream(filePath, FileMode::Open, FileAccess::Read,
+                FileShare::ReadWrite);
             SHA256^ sha256 = SHA256::Create();
 
             array<Byte>^ hashBytes = sha256->ComputeHash(stream);
-            StringBuilder^ sb = gcnew StringBuilder();
+            StringBuilder^ sb = gcnew StringBuilder(hashBytes->Length * 2);
 
             for each (Byte b in hashBytes) {
                 sb->Append(b.ToString("x2"));
             }
 
             stream->Close();
+            delete sha256;
             return sb->ToString();
         }
         catch (Exception^) {
@@ -485,10 +497,13 @@ namespace Duplify {
     // Método para recolectar todos los nodos checked recursivamente
     void MainWindow::CollectCheckedNodes(TreeNodeCollection^ nodes, List<TreeNode^>^ result) {
         for each (TreeNode ^ node in nodes) {
-            if (node->Checked) {
-                result->Add(node);
+            if (node->Checked && node->Tag != nullptr) {
+                FileInfo^ fileInfo = safe_cast<FileInfo^>(node->Tag);
+                if (!fileInfo->IsOriginal) {
+                    result->Add(node);
+                }
             }
-            // Recorrer hijos recursivamente
+
             if (node->Nodes->Count > 0) {
                 CollectCheckedNodes(node->Nodes, result);
             }

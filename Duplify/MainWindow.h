@@ -552,7 +552,7 @@ namespace Duplify {
 		BackgroundWorker^ worker = safe_cast<BackgroundWorker^>(sender);
 
 		try {
-			Dictionary<String^, List<FileInfo^>^>^ hashGroups = gcnew Dictionary<String^, List<FileInfo^>^>();
+			Dictionary<long long, List<FileInfo^>^>^ sizeGroups = gcnew Dictionary<long long, List<FileInfo^>^>();
 
 			array<String^>^ files = Directory::GetFiles(rootPath, "*", SearchOption::AllDirectories);
 			int totalFiles = files->Length;
@@ -573,14 +573,12 @@ namespace Duplify {
 					fileInfo->Extension = Path::GetExtension(filePath)->ToLower();
 					fileInfo->Size = sysFileInfo->Length;
 					fileInfo->CreationTime = sysFileInfo->CreationTime;
-					fileInfo->Hash = CalculateFileHash(filePath);
+					fileInfo->LastWriteTime = sysFileInfo->LastWriteTime;
 
-					if (fileInfo->Hash != nullptr) {
-						if (!hashGroups->ContainsKey(fileInfo->Hash)) {
-							hashGroups[fileInfo->Hash] = gcnew List<FileInfo^>();
-						}
-						hashGroups[fileInfo->Hash]->Add(fileInfo);
+					if (!sizeGroups->ContainsKey(fileInfo->Size)) {
+						sizeGroups[fileInfo->Size] = gcnew List<FileInfo^>();
 					}
+					sizeGroups[fileInfo->Size]->Add(fileInfo);
 				}
 				catch (Exception^) {
 					// Continuar con el siguiente archivo
@@ -593,10 +591,30 @@ namespace Duplify {
 
 			Dictionary<String^, List<FileInfo^>^>^ groupedDuplicates = gcnew Dictionary<String^, List<FileInfo^>^>();
 
-			for each (KeyValuePair<String^, List<FileInfo^>^> ^ kvp in hashGroups) {
-				if (kvp->Value->Count > 1) {
-					DetermineOriginal(kvp->Value);
-					groupedDuplicates[kvp->Key] = kvp->Value;
+			for each (KeyValuePair<long long, List<FileInfo^>^> ^ sizeGroup in sizeGroups) {
+				if (sizeGroup->Value->Count < 2) continue;
+
+				Dictionary<String^, List<FileInfo^>^>^ hashGroups = gcnew Dictionary<String^, List<FileInfo^>^>();
+				for each (FileInfo ^ fileInfo in sizeGroup->Value) {
+					if (worker->CancellationPending) {
+						e->Cancel = true;
+						return;
+					}
+
+					fileInfo->Hash = CalculateFileHash(fileInfo->FullPath);
+					if (fileInfo->Hash == nullptr) continue;
+
+					if (!hashGroups->ContainsKey(fileInfo->Hash)) {
+						hashGroups[fileInfo->Hash] = gcnew List<FileInfo^>();
+					}
+					hashGroups[fileInfo->Hash]->Add(fileInfo);
+				}
+
+				for each (KeyValuePair<String^, List<FileInfo^>^> ^ kvp in hashGroups) {
+					if (kvp->Value->Count > 1) {
+						DetermineOriginal(kvp->Value);
+						groupedDuplicates[kvp->Key] = kvp->Value;
+					}
 				}
 			}
 

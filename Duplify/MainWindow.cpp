@@ -1,4 +1,5 @@
 ﻿#include "MainWindow.h"
+#include "ScannerTests.h"
 #include <Windows.h>
 #include <shellapi.h>
 #include <msclr/marshal.h>
@@ -16,6 +17,9 @@ using namespace msclr::interop;
 
 [STAThread]
 int main(array<String^>^ args) {
+    if (args->Length > 0 && String::Equals(args[0], "--self-test", StringComparison::OrdinalIgnoreCase)) {
+        return RunScannerTests();
+    }
     Application::EnableVisualStyles();
     Application::SetCompatibleTextRenderingDefault(false);
     Duplify::MainWindow^ form = gcnew Duplify::MainWindow();
@@ -24,6 +28,366 @@ int main(array<String^>^ args) {
 }
 
 namespace Duplify {
+
+    bool MainWindow::ShowScanOptionsDialog(String^ rootPath, ScanOptions^% options) {
+        Form^ dialog = gcnew Form();
+        dialog->Text = L"Opciones de escaneo";
+        dialog->StartPosition = FormStartPosition::CenterParent;
+        dialog->FormBorderStyle = System::Windows::Forms::FormBorderStyle::FixedSingle;
+        dialog->MinimizeBox = false;
+        dialog->MaximizeBox = false;
+        dialog->ClientSize = Drawing::Size(620, 430);
+        dialog->Font = gcnew Drawing::Font("Segoe UI", 9.0f);
+        dialog->BackColor = Color::White;
+
+        TableLayoutPanel^ layout = gcnew TableLayoutPanel();
+        layout->Dock = DockStyle::Fill;
+        layout->Padding = System::Windows::Forms::Padding(18);
+        layout->ColumnCount = 2;
+        layout->RowCount = 7;
+        layout->ColumnStyles->Add(gcnew ColumnStyle(SizeType::Absolute, 155.0f));
+        layout->ColumnStyles->Add(gcnew ColumnStyle(SizeType::Percent, 100.0f));
+        layout->RowStyles->Add(gcnew RowStyle(SizeType::Absolute, 36.0f));
+        layout->RowStyles->Add(gcnew RowStyle(SizeType::Absolute, 36.0f));
+        layout->RowStyles->Add(gcnew RowStyle(SizeType::Absolute, 36.0f));
+        layout->RowStyles->Add(gcnew RowStyle(SizeType::Percent, 100.0f));
+        layout->RowStyles->Add(gcnew RowStyle(SizeType::Absolute, 34.0f));
+        layout->RowStyles->Add(gcnew RowStyle(SizeType::Absolute, 34.0f));
+        layout->RowStyles->Add(gcnew RowStyle(SizeType::Absolute, 44.0f));
+
+        TextBox^ extensions = gcnew TextBox();
+        TextBox^ minimum = gcnew TextBox();
+        TextBox^ maximum = gcnew TextBox();
+        TextBox^ exclusions = gcnew TextBox();
+        extensions->Dock = DockStyle::Fill;
+        extensions->AccessibleName = L"Extensiones permitidas";
+        minimum->Dock = DockStyle::Fill;
+        minimum->AccessibleName = L"Tamaño mínimo en bytes";
+        maximum->Dock = DockStyle::Fill;
+        maximum->AccessibleName = L"Tamaño máximo en bytes";
+        exclusions->Dock = DockStyle::Fill;
+        exclusions->Multiline = true;
+        exclusions->AcceptsReturn = true;
+        exclusions->ScrollBars = ScrollBars::Vertical;
+        exclusions->AccessibleName = L"Carpetas que se excluirán";
+
+        array<String^>^ captions = { "Extensiones (vacío = todas)", "Tamaño mínimo (bytes)",
+            "Tamaño máximo (bytes)", "Carpetas excluidas" };
+        array<Control^>^ fields = { extensions, minimum, maximum, exclusions };
+        for (int i = 0; i < captions->Length; i++) {
+            Label^ caption = gcnew Label();
+            caption->Text = captions[i];
+            caption->Dock = DockStyle::Fill;
+            caption->TextAlign = ContentAlignment::MiddleLeft;
+            caption->ForeColor = Color::FromArgb(51, 65, 85);
+            layout->Controls->Add(caption, 0, i);
+            layout->Controls->Add(fields[i], 1, i);
+        }
+
+        CheckBox^ followLinks = gcnew CheckBox();
+        followLinks->Text = L"Seguir enlaces de carpetas (desactivado: ignorarlos)";
+        followLinks->Dock = DockStyle::Fill;
+        CheckBox^ includeProtected = gcnew CheckBox();
+        includeProtected->Text = L"Incluir carpetas ocultas y de sistema (protegidas)";
+        includeProtected->Dock = DockStyle::Fill;
+        layout->Controls->Add(followLinks, 0, 4);
+        layout->SetColumnSpan(followLinks, 2);
+        layout->Controls->Add(includeProtected, 0, 5);
+        layout->SetColumnSpan(includeProtected, 2);
+
+        Label^ help = gcnew Label();
+        help->Text = String::Format("Carpeta raíz: {0}\nSe aceptan extensiones separadas por coma; carpetas excluidas por línea o punto y coma.", rootPath);
+        help->Dock = DockStyle::Fill;
+        help->ForeColor = Color::FromArgb(100, 116, 139);
+        layout->Controls->Add(help, 0, 6);
+        layout->SetColumnSpan(help, 2);
+
+        FlowLayoutPanel^ buttons = gcnew FlowLayoutPanel();
+        buttons->Dock = DockStyle::Bottom;
+        buttons->FlowDirection = FlowDirection::RightToLeft;
+        buttons->Height = 42;
+        Button^ accept = gcnew Button();
+        accept->Text = L"Iniciar escaneo";
+        accept->DialogResult = System::Windows::Forms::DialogResult::OK;
+        Button^ cancel = gcnew Button();
+        cancel->Text = L"Cancelar";
+        cancel->DialogResult = System::Windows::Forms::DialogResult::Cancel;
+        buttons->Controls->Add(accept);
+        buttons->Controls->Add(cancel);
+        dialog->Controls->Add(layout);
+        dialog->Controls->Add(buttons);
+        dialog->AcceptButton = accept;
+        dialog->CancelButton = cancel;
+
+        if (dialog->ShowDialog(this) != System::Windows::Forms::DialogResult::OK) return false;
+
+        ScanOptions^ parsed = gcnew ScanOptions();
+        parsed->ExtensionFilter = extensions->Text->Trim();
+        String^ minimumText = minimum->Text->Trim();
+        String^ maximumText = maximum->Text->Trim();
+        if (minimumText->Length > 0) {
+            if (!Int64::TryParse(minimumText, System::Globalization::NumberStyles::Integer,
+                System::Globalization::CultureInfo::InvariantCulture, parsed->MinimumSize) || parsed->MinimumSize < 0) {
+                MessageBox::Show("El tamaño mínimo debe ser un número entero de bytes no negativo.", "Opciones inválidas",
+                    MessageBoxButtons::OK, MessageBoxIcon::Warning);
+                return false;
+            }
+            parsed->HasMinimumSize = true;
+        }
+        if (maximumText->Length > 0) {
+            if (!Int64::TryParse(maximumText, System::Globalization::NumberStyles::Integer,
+                System::Globalization::CultureInfo::InvariantCulture, parsed->MaximumSize) || parsed->MaximumSize < 0) {
+                MessageBox::Show("El tamaño máximo debe ser un número entero de bytes no negativo.", "Opciones inválidas",
+                    MessageBoxButtons::OK, MessageBoxIcon::Warning);
+                return false;
+            }
+            parsed->HasMaximumSize = true;
+        }
+        if (parsed->HasMinimumSize && parsed->HasMaximumSize && parsed->MinimumSize > parsed->MaximumSize) {
+            MessageBox::Show("El tamaño mínimo no puede superar al máximo.", "Opciones inválidas",
+                MessageBoxButtons::OK, MessageBoxIcon::Warning);
+            return false;
+        }
+        try {
+            array<Char>^ separators = { ';', '\r', '\n' };
+            for each (String ^ entry in exclusions->Text->Split(separators, StringSplitOptions::RemoveEmptyEntries)) {
+                String^ trimmedPath = entry->Trim();
+                if (trimmedPath->Length == 0) continue;
+                String^ path = Path::GetFullPath(trimmedPath);
+                if (!parsed->ExcludedDirectories->Contains(path)) parsed->ExcludedDirectories->Add(path);
+            }
+        }
+        catch (Exception^ ex) {
+            MessageBox::Show("Una carpeta excluida no tiene una ruta válida: " + ex->Message, "Opciones inválidas",
+                MessageBoxButtons::OK, MessageBoxIcon::Warning);
+            return false;
+        }
+        parsed->FollowLinks = followLinks->Checked;
+        parsed->IncludeProtectedDirectories = includeProtected->Checked;
+        options = parsed;
+        return true;
+    }
+
+    void MainWindow::AddSkippedItem(DuplicateScanResult^ result, String^ path, String^ reason, bool isDirectory) {
+        SkippedFileInfo^ item = gcnew SkippedFileInfo();
+        item->Path = path;
+        item->Reason = reason;
+        result->SkippedItems->Add(item);
+        if (isDirectory) result->SkippedDirectories++;
+        else result->SkippedFiles++;
+    }
+
+    bool MainWindow::IsExcludedPath(String^ path, ScanOptions^ options) {
+        String^ fullPath = Path::GetFullPath(path);
+        for each (String ^ excluded in options->ExcludedDirectories) {
+            String^ fullExcluded = Path::GetFullPath(excluded);
+            if (String::Equals(fullPath, fullExcluded, StringComparison::OrdinalIgnoreCase)) return true;
+            if (!fullExcluded->EndsWith(Path::DirectorySeparatorChar.ToString()) &&
+                !fullExcluded->EndsWith(Path::AltDirectorySeparatorChar.ToString())) {
+                fullExcluded += Path::DirectorySeparatorChar;
+            }
+            if (fullPath->StartsWith(fullExcluded, StringComparison::OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
+
+    String^ MainWindow::GetDirectoryIdentity(String^ path) {
+        msclr::interop::marshal_context context;
+        const wchar_t* nativePath = context.marshal_as<const wchar_t*>(path);
+        HANDLE directoryHandle = CreateFileW(nativePath, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+        if (directoryHandle == INVALID_HANDLE_VALUE) {
+            throw gcnew IOException("No se pudo identificar la carpeta para evitar ciclos en los enlaces.",
+                Marshal::GetLastWin32Error());
+        }
+        BY_HANDLE_FILE_INFORMATION information;
+        BOOL obtained = GetFileInformationByHandle(directoryHandle, &information);
+        DWORD error = obtained ? ERROR_SUCCESS : GetLastError();
+        CloseHandle(directoryHandle);
+        if (!obtained) throw gcnew IOException("No se pudo identificar la carpeta para evitar ciclos en los enlaces.", error);
+        return String::Format("{0:x8}:{1:x8}{2:x8}", information.dwVolumeSerialNumber,
+            information.nFileIndexHigh, information.nFileIndexLow);
+    }
+
+    String^ MainWindow::ComputeFileHashFromDisk(String^ path) {
+        FileStream^ stream = nullptr;
+        SHA256^ sha256 = nullptr;
+        try {
+            stream = gcnew FileStream(path, FileMode::Open, FileAccess::Read, FileShare::Read);
+            sha256 = SHA256::Create();
+            array<Byte>^ bytes = sha256->ComputeHash(stream);
+            StringBuilder^ result = gcnew StringBuilder(bytes->Length * 2);
+            for each (Byte value in bytes) result->Append(value.ToString("x2"));
+            return result->ToString();
+        }
+        finally {
+            if (stream != nullptr) delete stream;
+            if (sha256 != nullptr) delete sha256;
+        }
+    }
+
+    bool MainWindow::IsFileSnapshotCurrent(FileInfo^ fileInfo) {
+        if (fileInfo == nullptr || !File::Exists(fileInfo->FullPath)) return false;
+        try {
+            System::IO::FileInfo^ current = gcnew System::IO::FileInfo(fileInfo->FullPath);
+            current->Refresh();
+            return current->Length == fileInfo->Size && current->LastWriteTime == fileInfo->LastWriteTime;
+        }
+        catch (IOException^) {
+            return false;
+        }
+        catch (UnauthorizedAccessException^) {
+            return false;
+        }
+    }
+
+    bool MainWindow::ValidateFileForRemoval(FileInfo^ expectedFile, String^% reason) {
+        if (expectedFile == nullptr || String::IsNullOrWhiteSpace(expectedFile->Hash)) {
+            reason = "el escaneo no conservó un SHA-256 completo para validar el archivo";
+            return false;
+        }
+        try {
+            FileAttributes attributes = File::GetAttributes(expectedFile->FullPath);
+            if (attributes.HasFlag(FileAttributes::Directory)) {
+                reason = "la ruta ya no es un archivo";
+                return false;
+            }
+            System::IO::FileInfo^ current = gcnew System::IO::FileInfo(expectedFile->FullPath);
+            current->Refresh();
+            if (current->Length != expectedFile->Size || current->LastWriteTime != expectedFile->LastWriteTime) {
+                reason = "su tamaño o fecha de modificación cambió desde el escaneo";
+                return false;
+            }
+            String^ currentHash = ComputeFileHashFromDisk(expectedFile->FullPath);
+            current->Refresh();
+            if (current->Length != expectedFile->Size || current->LastWriteTime != expectedFile->LastWriteTime ||
+                !String::Equals(currentHash, expectedFile->Hash, StringComparison::OrdinalIgnoreCase)) {
+                reason = "su tamaño, fecha o contenido (SHA-256) cambió desde el escaneo";
+                return false;
+            }
+        }
+        catch (FileNotFoundException^) {
+            reason = "el archivo ya no existe";
+            return false;
+        }
+        catch (DirectoryNotFoundException^) {
+            reason = "la carpeta del archivo ya no existe";
+            return false;
+        }
+        catch (Exception^ ex) {
+            reason = "no se pudo volver a leer o validar: " + ex->Message;
+            return false;
+        }
+        reason = String::Empty;
+        return true;
+    }
+
+    List<TreeNode^>^ MainWindow::GetValidatedDeletionNodes(List<TreeNode^>^ nodes, List<String^>^ rejected) {
+        List<TreeNode^>^ validated = gcnew List<TreeNode^>();
+        for each (TreeNode ^ node in nodes) {
+            FileInfo^ file = safe_cast<FileInfo^>(node->Tag);
+            String^ reason;
+            if (ValidateFileForRemoval(file, reason)) validated->Add(node);
+            else rejected->Add(file->FullPath + " — " + reason);
+        }
+        return validated;
+    }
+
+    String^ MainWindow::BuildDeletionSummary(List<TreeNode^>^ nodes, List<String^>^ rejected) {
+        StringBuilder^ summary = gcnew StringBuilder();
+        summary->AppendFormat("Archivos validados: {0}\n", nodes->Count);
+        int shown = Math::Min(10, nodes->Count);
+        for (int i = 0; i < shown; i++) {
+            FileInfo^ file = safe_cast<FileInfo^>(nodes[i]->Tag);
+            summary->AppendFormat("• {0} ({1})\n  {2}\n", file->Name, FormatFileSize(file->Size), file->FullPath);
+        }
+        if (nodes->Count > shown) summary->AppendFormat("… y {0} archivo(s) más.\n", nodes->Count - shown);
+        if (rejected->Count > 0) {
+            summary->AppendFormat("\nOmitidos por cambios o errores: {0}\n", rejected->Count);
+            for (int i = 0; i < Math::Min(5, rejected->Count); i++) summary->AppendLine(rejected[i]);
+            if (rejected->Count > 5) summary->AppendFormat("… y {0} caso(s) más.\n", rejected->Count - 5);
+        }
+        return summary->ToString();
+    }
+
+    void MainWindow::ShowSkippedItems() {
+        Form^ dialog = gcnew Form();
+        dialog->Text = L"Archivos y carpetas omitidos";
+        dialog->StartPosition = FormStartPosition::CenterParent;
+        dialog->ClientSize = Drawing::Size(850, 520);
+        dialog->MinimumSize = Drawing::Size(640, 380);
+        TextBox^ details = gcnew TextBox();
+        details->Dock = DockStyle::Fill;
+        details->Multiline = true;
+        details->ReadOnly = true;
+        details->ScrollBars = ScrollBars::Both;
+        details->WordWrap = false;
+        details->Font = gcnew Drawing::Font("Consolas", 9.0f);
+        StringBuilder^ text = gcnew StringBuilder();
+        if (lastScanResult != nullptr) {
+            text->AppendFormat("Omitidos: {0} archivo(s), {1} carpeta(s); filtrados intencionalmente: {2}.\r\n\r\n",
+                lastScanResult->SkippedFiles, lastScanResult->SkippedDirectories,
+                lastScanResult->FilteredFiles);
+        }
+        else {
+            text->AppendLine("Aún no hay resultados de escaneo.");
+        }
+        for each (SkippedFileInfo ^ item in skippedItems) text->AppendFormat("{0}\r\t{1}\r\n", item->Path, item->Reason);
+        if (skippedItems->Count == 0 && lastScanResult != nullptr) text->AppendLine("No se omitieron archivos ni carpetas.");
+        details->Text = text->ToString();
+        dialog->Controls->Add(details);
+        dialog->ShowDialog(this);
+    }
+
+    static void AppendCsvRow(StringBuilder^ output, array<String^>^ cells) {
+        for (int i = 0; i < cells->Length; i++) {
+            if (i > 0) output->Append(',');
+            String^ value = cells[i] == nullptr ? String::Empty : cells[i];
+            output->Append('"');
+            output->Append(value->Replace("\"", "\"\""));
+            output->Append('"');
+        }
+        output->AppendLine();
+    }
+
+    void MainWindow::ExportResults() {
+        SaveFileDialog^ save = gcnew SaveFileDialog();
+        save->Filter = L"CSV UTF-8 (*.csv)|*.csv";
+        save->DefaultExt = L"csv";
+        save->AddExtension = true;
+        save->FileName = L"Duplify-resultados.csv";
+        if (save->ShowDialog(this) != System::Windows::Forms::DialogResult::OK) return;
+
+        StringBuilder^ csv = gcnew StringBuilder();
+        AppendCsvRow(csv, gcnew array<String^> { "Tipo", "Grupo", "Ruta", "Original", "Tamaño_bytes",
+            "Última_modificación", "SHA256", "Motivo" });
+        int groupNumber = 0;
+        for each (List<FileInfo^> ^ group in duplicateGroups) {
+            FileInfo^ original = GetOriginalFile(group);
+            for each (FileInfo ^ file in group) {
+                String^ kind = file->IsOriginal ? "ORIGINAL" : "DUPLICADO";
+                AppendCsvRow(csv, gcnew array<String^> { kind, groupNumber.ToString(), file->FullPath,
+                    original == nullptr ? String::Empty : original->FullPath, file->Size.ToString(),
+                    file->LastWriteTime.ToString("o"), file->Hash, String::Empty });
+            }
+            groupNumber++;
+        }
+        for each (SkippedFileInfo ^ item in skippedItems) {
+            AppendCsvRow(csv, gcnew array<String^> { "OMITIDO", String::Empty, item->Path, String::Empty,
+                String::Empty, String::Empty, String::Empty, item->Reason });
+        }
+        AppendCsvRow(csv, gcnew array<String^> { "RESUMEN", String::Empty, String::Empty, String::Empty,
+            String::Empty, String::Empty, String::Empty,
+            String::Format("Archivos filtrados intencionalmente: {0}", lastScanResult == nullptr ? 0 : lastScanResult->FilteredFiles) });
+        try {
+            File::WriteAllText(save->FileName, csv->ToString(), gcnew System::Text::UTF8Encoding(true));
+            label1->Text = "Resultados exportados correctamente.";
+        }
+        catch (Exception^ ex) {
+            MessageBox::Show("No se pudieron exportar los resultados: " + ex->Message, "Error de exportación",
+                MessageBoxButtons::OK, MessageBoxIcon::Error);
+        }
+    }
 
     void MainWindow::DetermineOriginal(List<FileInfo^>^ files) {
         if (files->Count == 0) return;
@@ -364,9 +728,10 @@ namespace Duplify {
         resultsCard->Margin = System::Windows::Forms::Padding(0, 0, 8, 0);
         resultsCard->BorderStyle = BorderStyle::FixedSingle;
         resultsCard->ColumnCount = 1;
-        resultsCard->RowCount = 2;
+        resultsCard->RowCount = 3;
         resultsCard->ColumnStyles->Add(gcnew ColumnStyle(SizeType::Percent, 100.0f));
-        resultsCard->RowStyles->Add(gcnew RowStyle(SizeType::Absolute, 36.0f));
+        resultsCard->RowStyles->Add(gcnew RowStyle(SizeType::Absolute, 32.0f));
+        resultsCard->RowStyles->Add(gcnew RowStyle(SizeType::Absolute, 68.0f));
         resultsCard->RowStyles->Add(gcnew RowStyle(SizeType::Percent, 100.0f));
         Label^ resultsTitle = gcnew Label();
         resultsTitle->Text = L"Resultados";
@@ -374,10 +739,67 @@ namespace Duplify {
         resultsTitle->ForeColor = textPrimary;
         resultsTitle->Dock = DockStyle::Fill;
         resultsTitle->TextAlign = ContentAlignment::MiddleLeft;
+        FlowLayoutPanel^ resultTools = gcnew FlowLayoutPanel();
+        resultTools->Dock = DockStyle::Fill;
+        resultTools->WrapContents = true;
+        resultTools->FlowDirection = FlowDirection::LeftToRight;
+        resultTools->Padding = System::Windows::Forms::Padding(0, 3, 0, 3);
+        Label^ searchCaption = gcnew Label();
+        searchCaption->Text = L"Buscar";
+        searchCaption->AutoSize = true;
+        searchCaption->ForeColor = textSecondary;
+        searchCaption->Margin = System::Windows::Forms::Padding(0, 6, 6, 0);
+        txt_search_results->AccessibleName = L"Buscar resultados por nombre o ruta";
+        txt_search_results->Width = 198;
+        txt_search_results->Height = 30;
+        txt_search_results->Font = bodyFont;
+        txt_search_results->BorderStyle = BorderStyle::FixedSingle;
+        txt_search_results->Margin = System::Windows::Forms::Padding(0, 0, 8, 0);
+        Label^ sortCaption = gcnew Label();
+        sortCaption->Text = L"Orden";
+        sortCaption->AutoSize = true;
+        sortCaption->ForeColor = textSecondary;
+        sortCaption->Margin = System::Windows::Forms::Padding(0, 6, 6, 0);
+        cmb_sort_results->AccessibleName = L"Ordenar resultados";
+        cmb_sort_results->Width = 112;
+        cmb_sort_results->Height = 30;
+        cmb_sort_results->Font = bodyFont;
+        cmb_sort_results->Margin = System::Windows::Forms::Padding(0, 0, 8, 0);
+        btn_compare_files->Size = Drawing::Size(218, 30);
+        btn_compare_files->Margin = System::Windows::Forms::Padding(0);
+        btn_compare_files->Font = gcnew Drawing::Font("Segoe UI Semibold", 8.5f);
+        btn_compare_files->FlatStyle = FlatStyle::Flat;
+        btn_compare_files->FlatAppearance->BorderSize = 1;
+        btn_compare_files->FlatAppearance->BorderColor = border;
+        btn_compare_files->BackColor = Color::White;
+        btn_compare_files->ForeColor = textPrimary;
+        btn_compare_files->Text = L"Comparar original y duplicado";
+        btn_export_results->Size = Drawing::Size(100, 30);
+        btn_export_results->Margin = System::Windows::Forms::Padding(0, 0, 8, 0);
+        btn_export_results->Text = L"Exportar";
+        btn_export_results->AccessibleName = L"Exportar resultados y omisiones";
+        btn_export_results->FlatStyle = FlatStyle::Flat;
+        btn_export_results->FlatAppearance->BorderSize = 1;
+        btn_export_results->FlatAppearance->BorderColor = border;
+        btn_show_skipped->Size = Drawing::Size(106, 30);
+        btn_show_skipped->Margin = System::Windows::Forms::Padding(0);
+        btn_show_skipped->Text = L"Archivos omitidos";
+        btn_show_skipped->AccessibleName = L"Mostrar archivos omitidos y motivos";
+        btn_show_skipped->FlatStyle = FlatStyle::Flat;
+        btn_show_skipped->FlatAppearance->BorderSize = 1;
+        btn_show_skipped->FlatAppearance->BorderColor = border;
+        resultTools->Controls->Add(searchCaption);
+        resultTools->Controls->Add(txt_search_results);
+        resultTools->Controls->Add(sortCaption);
+        resultTools->Controls->Add(cmb_sort_results);
+        resultTools->Controls->Add(btn_compare_files);
+        resultTools->Controls->Add(btn_export_results);
+        resultTools->Controls->Add(btn_show_skipped);
         treeview_files->Dock = DockStyle::Fill;
         treeview_files->Margin = System::Windows::Forms::Padding(0);
         resultsCard->Controls->Add(resultsTitle, 0, 0);
-        resultsCard->Controls->Add(treeview_files, 0, 1);
+        resultsCard->Controls->Add(resultTools, 0, 1);
+        resultsCard->Controls->Add(treeview_files, 0, 2);
 
         TableLayoutPanel^ previewCard = gcnew TableLayoutPanel();
         previewCard->Dock = DockStyle::Fill;
@@ -501,19 +923,71 @@ namespace Duplify {
         scanWorker->RunWorkerCompleted += gcnew RunWorkerCompletedEventHandler(this, &MainWindow::scanWorker_RunWorkerCompleted);
     }
 
-    String^ MainWindow::CalculateFileHash(String^ filePath, BackgroundWorker^ worker) {
+    DuplicateScanResult^ MainWindow::ScanForTesting(String^ rootPath, ScanOptions^ options) {
+        BackgroundWorker^ worker = gcnew BackgroundWorker();
+        worker->WorkerReportsProgress = true;
+        worker->WorkerSupportsCancellation = true;
+        DoWorkEventArgs^ arguments = gcnew DoWorkEventArgs(gcnew ScanRequest(rootPath, options));
+        scanWorker_DoWork(worker, arguments);
+        if (arguments->Cancel) throw gcnew OperationCanceledException("El escaneo de prueba se canceló.");
+        Exception^ failure = dynamic_cast<Exception^>(arguments->Result);
+        if (failure != nullptr) throw failure;
+        return safe_cast<DuplicateScanResult^>(arguments->Result);
+    }
+
+    bool MainWindow::ValidateFileForTesting(FileInfo^ file, String^% reason) {
+        return ValidateFileForRemoval(file, reason);
+    }
+
+    String^ MainWindow::GetFileCacheKey(FileInfo^ fileInfo, String^ stage) {
+        String^ normalizedPath = Path::GetFullPath(fileInfo->FullPath)->ToUpperInvariant();
+        return String::Format("{0}|{1}|{2}|{3}", normalizedPath, fileInfo->Size,
+            fileInfo->LastWriteTime.Ticks, stage);
+    }
+
+    void MainWindow::CacheFileHash(String^ key, String^ hash) {
+        if (fileHashCache->ContainsKey(key)) return;
+
+        const int maxCacheEntries = 4096;
+        while (fileHashCache->Count >= maxCacheEntries) {
+            String^ oldestKey = fileHashCacheOrder->Dequeue();
+            fileHashCache->Remove(oldestKey);
+        }
+
+        fileHashCache[key] = hash;
+        fileHashCacheOrder->Enqueue(key);
+    }
+
+    String^ MainWindow::CalculateSampleHash(FileInfo^ fileInfo, BackgroundWorker^ worker) {
+        String^ cacheKey = GetFileCacheKey(fileInfo, "sample");
+        String^ cachedHash;
+        if (fileHashCache->TryGetValue(cacheKey, cachedHash)) return cachedHash;
+
         FileStream^ stream = nullptr;
         SHA256^ sha256 = nullptr;
-
         try {
-            stream = gcnew FileStream(filePath, FileMode::Open, FileAccess::Read, FileShare::Read);
+            stream = gcnew FileStream(fileInfo->FullPath, FileMode::Open, FileAccess::Read, FileShare::Read);
             sha256 = SHA256::Create();
-            array<Byte>^ buffer = gcnew array<Byte>(1024 * 1024);
+            array<Byte>^ buffer = gcnew array<Byte>(64 * 1024);
+            int sampleLength = static_cast<int>(Math::Min(static_cast<long long>(buffer->Length), stream->Length));
             int bytesRead = 0;
 
-            while ((bytesRead = stream->Read(buffer, 0, buffer->Length)) > 0) {
-                if (worker->CancellationPending) {
-                    throw gcnew OperationCanceledException();
+            while (bytesRead < sampleLength) {
+                if (worker->CancellationPending) throw gcnew OperationCanceledException();
+                int count = stream->Read(buffer, bytesRead, sampleLength - bytesRead);
+                if (count == 0) throw gcnew EndOfStreamException();
+                bytesRead += count;
+            }
+            if (bytesRead > 0) sha256->TransformBlock(buffer, 0, bytesRead, buffer, 0);
+
+            if (stream->Length > sampleLength) {
+                stream->Seek(stream->Length - sampleLength, SeekOrigin::Begin);
+                bytesRead = 0;
+                while (bytesRead < sampleLength) {
+                    if (worker->CancellationPending) throw gcnew OperationCanceledException();
+                    int count = stream->Read(buffer, bytesRead, sampleLength - bytesRead);
+                    if (count == 0) throw gcnew EndOfStreamException();
+                    bytesRead += count;
                 }
                 sha256->TransformBlock(buffer, 0, bytesRead, buffer, 0);
             }
@@ -521,13 +995,46 @@ namespace Duplify {
             array<Byte>^ emptyBuffer = gcnew array<Byte>(0);
             sha256->TransformFinalBlock(emptyBuffer, 0, 0);
             array<Byte>^ hashBytes = sha256->Hash;
-            StringBuilder^ sb = gcnew StringBuilder(hashBytes->Length * 2);
+            StringBuilder^ result = gcnew StringBuilder(hashBytes->Length * 2);
+            for each (Byte b in hashBytes) result->Append(b.ToString("x2"));
 
-            for each (Byte b in hashBytes) {
-                sb->Append(b.ToString("x2"));
+            String^ hash = result->ToString();
+            CacheFileHash(cacheKey, hash);
+            return hash;
+        }
+        finally {
+            if (stream != nullptr) delete stream;
+            if (sha256 != nullptr) delete sha256;
+        }
+    }
+
+    String^ MainWindow::CalculateFileHash(FileInfo^ fileInfo, BackgroundWorker^ worker) {
+        String^ cacheKey = GetFileCacheKey(fileInfo, "sha256");
+        String^ cachedHash;
+        if (fileHashCache->TryGetValue(cacheKey, cachedHash)) return cachedHash;
+
+        FileStream^ stream = nullptr;
+        SHA256^ sha256 = nullptr;
+        try {
+            stream = gcnew FileStream(fileInfo->FullPath, FileMode::Open, FileAccess::Read, FileShare::Read);
+            sha256 = SHA256::Create();
+            array<Byte>^ buffer = gcnew array<Byte>(1024 * 1024);
+            int bytesRead = 0;
+
+            while ((bytesRead = stream->Read(buffer, 0, buffer->Length)) > 0) {
+                if (worker->CancellationPending) throw gcnew OperationCanceledException();
+                sha256->TransformBlock(buffer, 0, bytesRead, buffer, 0);
             }
 
-            return sb->ToString();
+            array<Byte>^ emptyBuffer = gcnew array<Byte>(0);
+            sha256->TransformFinalBlock(emptyBuffer, 0, 0);
+            array<Byte>^ hashBytes = sha256->Hash;
+            StringBuilder^ result = gcnew StringBuilder(hashBytes->Length * 2);
+            for each (Byte b in hashBytes) result->Append(b.ToString("x2"));
+
+            String^ hash = result->ToString();
+            CacheFileHash(cacheKey, hash);
+            return hash;
         }
         finally {
             if (stream != nullptr) delete stream;
@@ -602,26 +1109,213 @@ namespace Duplify {
         }
     }
 
-    void MainWindow::AddGroupToTreeView(String^ hash, List<FileInfo^>^ files) {
-        if (files->Count < 2) return;
-
-        // Primero determinar cuál es el archivo original usando nuestra lógica
-        DetermineOriginal(files);
-
-        // Encontrar el archivo original en la lista
-        FileInfo^ original = nullptr;
+    FileInfo^ MainWindow::GetOriginalFile(List<FileInfo^>^ files) {
+        if (files == nullptr || files->Count == 0) return nullptr;
         for each (FileInfo ^ file in files) {
-            if (file->IsOriginal) {
-                original = file;
-                break;
+            if (file->IsOriginal) return file;
+        }
+        return files[0];
+    }
+
+    int MainWindow::CompareFilesForDisplay(FileInfo^ first, FileInfo^ second) {
+        if (first == nullptr || second == nullptr) return 0;
+        switch (cmb_sort_results->SelectedIndex) {
+        case 1:
+            return first->Size.CompareTo(second->Size);
+        case 2:
+            return String::Compare(first->FullPath, second->FullPath, StringComparison::OrdinalIgnoreCase);
+        case 3:
+            return first->LastWriteTime.CompareTo(second->LastWriteTime);
+        default:
+            return String::Compare(first->Name, second->Name, StringComparison::OrdinalIgnoreCase);
+        }
+    }
+
+    int MainWindow::CompareGroupsForDisplay(List<FileInfo^>^ first, List<FileInfo^>^ second) {
+        return CompareFilesForDisplay(GetOriginalFile(first), GetOriginalFile(second));
+    }
+
+    bool MainWindow::MatchesResultFilter(FileInfo^ fileInfo) {
+        String^ query = txt_search_results->Text->Trim();
+        if (query->Length == 0) return true;
+        return fileInfo->Name->IndexOf(query, StringComparison::OrdinalIgnoreCase) >= 0 ||
+            fileInfo->FullPath->IndexOf(query, StringComparison::OrdinalIgnoreCase) >= 0;
+    }
+
+    void MainWindow::RefreshVisibleResults() {
+        if (duplicateGroups == nullptr || treeview_files == nullptr) return;
+        treeview_files->BeginUpdate();
+        treeview_files->Nodes->Clear();
+        totalDuplicateSize = 0;
+        duplicateCount = 0;
+
+        List<List<FileInfo^>^>^ visibleGroups = gcnew List<List<FileInfo^>^>();
+        for each (List<FileInfo^> ^ group in duplicateGroups) {
+            FileInfo^ original = GetOriginalFile(group);
+            if (original == nullptr) continue;
+
+            bool showAllDuplicates = MatchesResultFilter(original);
+            List<FileInfo^>^ visibleFiles = gcnew List<FileInfo^>();
+            visibleFiles->Add(original);
+            for each (FileInfo ^ file in group) {
+                if (file != original && (showAllDuplicates || MatchesResultFilter(file))) {
+                    visibleFiles->Add(file);
+                }
+            }
+
+            if (visibleFiles->Count > 1) {
+                List<FileInfo^>^ duplicates = gcnew List<FileInfo^>();
+                for each (FileInfo ^ file in visibleFiles) {
+                    if (file != original) duplicates->Add(file);
+                }
+                duplicates->Sort(gcnew Comparison<FileInfo^>(this, &MainWindow::CompareFilesForDisplay));
+                visibleFiles->Clear();
+                visibleFiles->Add(original);
+                visibleFiles->AddRange(duplicates);
+                visibleGroups->Add(visibleFiles);
             }
         }
 
-        // Si por alguna razón no se encontró original, tomar el primero
-        if (original == nullptr) {
-            original = files[0];
-            original->IsOriginal = true;
+        visibleGroups->Sort(gcnew Comparison<List<FileInfo^>^>(this, &MainWindow::CompareGroupsForDisplay));
+        int groupIndex = 0;
+        for each (List<FileInfo^> ^ group in visibleGroups) {
+            AddGroupToTreeView(groupIndex.ToString(), group);
+            groupIndex++;
         }
+        treeview_files->EndUpdate();
+        UpdateStats();
+        UpdateActionButtons();
+    }
+
+    void MainWindow::RemoveDeletedFiles(List<TreeNode^>^ nodes) {
+        for each (TreeNode ^ node in nodes) {
+            if (node->Tag == nullptr) continue;
+            FileInfo^ removedFile = safe_cast<FileInfo^>(node->Tag);
+            for each (List<FileInfo^> ^ group in duplicateGroups) {
+                group->Remove(removedFile);
+            }
+        }
+        for (int i = duplicateGroups->Count - 1; i >= 0; i--) {
+            if (duplicateGroups[i]->Count < 2) duplicateGroups->RemoveAt(i);
+        }
+        RefreshVisibleResults();
+    }
+
+    void MainWindow::ShowFileComparison(FileInfo^ original, FileInfo^ duplicate) {
+        if (original == nullptr || duplicate == nullptr) return;
+
+        Form^ comparison = gcnew Form();
+        comparison->Text = L"Comparación de archivos";
+        comparison->StartPosition = FormStartPosition::CenterParent;
+        comparison->ClientSize = Drawing::Size(1000, 680);
+        comparison->MinimumSize = Drawing::Size(760, 520);
+        comparison->BackColor = Color::FromArgb(245, 247, 250);
+        comparison->Font = gcnew Drawing::Font("Segoe UI", 9.0f);
+
+        TableLayoutPanel^ columns = gcnew TableLayoutPanel();
+        columns->Dock = DockStyle::Fill;
+        columns->Padding = System::Windows::Forms::Padding(16);
+        columns->ColumnCount = 2;
+        columns->RowCount = 1;
+        columns->ColumnStyles->Add(gcnew ColumnStyle(SizeType::Percent, 50.0f));
+        columns->ColumnStyles->Add(gcnew ColumnStyle(SizeType::Percent, 50.0f));
+        columns->RowStyles->Add(gcnew RowStyle(SizeType::Percent, 100.0f));
+
+        array<FileInfo^>^ files = { original, duplicate };
+        array<String^>^ roles = { "ORIGINAL · SE CONSERVA", "DUPLICADO · CANDIDATO A ELIMINAR" };
+        for (int index = 0; index < files->Length; index++) {
+            FileInfo^ file = files[index];
+            TableLayoutPanel^ pane = gcnew TableLayoutPanel();
+            pane->Dock = DockStyle::Fill;
+            pane->BackColor = Color::White;
+            pane->Padding = System::Windows::Forms::Padding(12);
+            pane->Margin = System::Windows::Forms::Padding(index == 0 ? 0 : 8, 0, index == 0 ? 8 : 0, 0);
+            pane->ColumnCount = 1;
+            pane->RowCount = 3;
+            pane->ColumnStyles->Add(gcnew ColumnStyle(SizeType::Percent, 100.0f));
+            pane->RowStyles->Add(gcnew RowStyle(SizeType::Absolute, 34.0f));
+            pane->RowStyles->Add(gcnew RowStyle(SizeType::Absolute, 92.0f));
+            pane->RowStyles->Add(gcnew RowStyle(SizeType::Percent, 100.0f));
+
+            Label^ heading = gcnew Label();
+            heading->Text = roles[index];
+            heading->Dock = DockStyle::Fill;
+            heading->TextAlign = ContentAlignment::MiddleLeft;
+            heading->Font = gcnew Drawing::Font("Segoe UI Semibold", 10.0f);
+            heading->ForeColor = index == 0 ? Color::FromArgb(21, 94, 67) : Color::FromArgb(153, 27, 27);
+
+            Label^ details = gcnew Label();
+            details->Dock = DockStyle::Fill;
+            details->AutoEllipsis = true;
+            details->ForeColor = Color::FromArgb(71, 85, 105);
+            details->Text = String::Format("{0}\n{1}\n{2} · Modificado: {3:g}", file->Name, file->FullPath,
+                FormatFileSize(file->Size), file->LastWriteTime);
+
+            Panel^ preview = gcnew Panel();
+            preview->Dock = DockStyle::Fill;
+            preview->BackColor = Color::FromArgb(248, 250, 252);
+            Label^ fallback = gcnew Label();
+            fallback->Dock = DockStyle::Fill;
+            fallback->TextAlign = ContentAlignment::MiddleCenter;
+            fallback->ForeColor = Color::FromArgb(100, 116, 139);
+            fallback->Text = "Vista previa no disponible para este tipo de archivo.";
+            preview->Controls->Add(fallback);
+
+            String^ extension = Path::GetExtension(file->FullPath)->ToLowerInvariant();
+            try {
+                if (extension == ".jpg" || extension == ".jpeg" || extension == ".png" ||
+                    extension == ".gif" || extension == ".bmp") {
+                    FileStream^ stream = gcnew FileStream(file->FullPath, FileMode::Open, FileAccess::Read, FileShare::ReadWrite);
+                    Image^ sourceImage = Image::FromStream(stream);
+                    Bitmap^ bitmap = gcnew Bitmap(sourceImage);
+                    delete sourceImage;
+                    stream->Close();
+
+                    PictureBox^ image = gcnew PictureBox();
+                    image->Dock = DockStyle::Fill;
+                    image->SizeMode = PictureBoxSizeMode::Zoom;
+                    image->Image = bitmap;
+                    preview->Controls->Clear();
+                    preview->Controls->Add(image);
+                }
+                else if (extension == ".txt" || extension == ".log" || extension == ".ini") {
+                    StreamReader^ reader = gcnew StreamReader(file->FullPath);
+                    array<Char>^ buffer = gcnew array<Char>(65536);
+                    int length = reader->ReadBlock(buffer, 0, buffer->Length);
+                    reader->Close();
+                    TextBox^ text = gcnew TextBox();
+                    text->Dock = DockStyle::Fill;
+                    text->Multiline = true;
+                    text->ReadOnly = true;
+                    text->ScrollBars = ScrollBars::Both;
+                    text->WordWrap = false;
+                    text->BorderStyle = BorderStyle::None;
+                    text->BackColor = Color::FromArgb(248, 250, 252);
+                    text->Font = gcnew Drawing::Font("Consolas", 9.0f);
+                    text->Text = gcnew String(buffer, 0, length);
+                    preview->Controls->Clear();
+                    preview->Controls->Add(text);
+                }
+            }
+            catch (Exception^ ex) {
+                fallback->Text = "No se pudo cargar la vista previa: " + ex->Message;
+            }
+
+            pane->Controls->Add(heading, 0, 0);
+            pane->Controls->Add(details, 0, 1);
+            pane->Controls->Add(preview, 0, 2);
+            columns->Controls->Add(pane, index, 0);
+        }
+
+        comparison->Controls->Add(columns);
+        comparison->ShowDialog(this);
+    }
+
+    void MainWindow::AddGroupToTreeView(String^ hash, List<FileInfo^>^ files) {
+        if (files->Count < 2) return;
+        FileInfo^ original = GetOriginalFile(files);
+        if (original == nullptr) return;
+        original->IsOriginal = true;
 
         // Calcular tamaño total de duplicados en este grupo
         long long totalDuplicateSizeInGroup = 0;
@@ -640,7 +1334,7 @@ namespace Duplify {
         String^ fileType = Path::GetExtension(original->Name)->ToUpper();
         if (fileType->Length > 0) fileType = fileType->Substring(1); // Quitar el punto
 
-        parentNode->Text = String::Format("{0} | {1} | {2} | {3} | ORIGINAL | {4}",
+        parentNode->Text = String::Format("{0} | {1} | {2} | {3} | ORIGINAL · SE CONSERVA | {4}",
             original->Name,
             fileType,
             FormatFileSize(original->Size),
@@ -662,6 +1356,7 @@ namespace Duplify {
     void MainWindow::AddFileToTreeView(FileInfo^ fileInfo, bool isOriginal, TreeNode^ parentNode, long long groupDuplicateSize) {
         TreeNode^ node = gcnew TreeNode();
         node->Tag = fileInfo;
+        node->Checked = !isOriginal && fileInfo->IsSelected;
         node->BackColor = isOriginal ? Color::FromArgb(236, 253, 245) : Color::FromArgb(255, 244, 242);
         node->ForeColor = isOriginal ? Color::FromArgb(21, 94, 67) : Color::FromArgb(153, 27, 27);
 
@@ -674,7 +1369,7 @@ namespace Duplify {
             fileType,
             FormatFileSize(fileInfo->Size),
             FormatFileSize(groupDuplicateSize),
-            isOriginal ? "ORIGINAL" : "DUPLICADO",
+            isOriginal ? "ORIGINAL · SE CONSERVA" : "DUPLICADO · CANDIDATO A ELIMINAR",
             Path::GetDirectoryName(fileInfo->FullPath)
         );
 
@@ -791,6 +1486,7 @@ namespace Duplify {
             if (node->Tag != nullptr) {
                 FileInfo^ fileInfo = safe_cast<FileInfo^>(node->Tag);
                 if (!fileInfo->IsOriginal) {
+                    fileInfo->IsSelected = true;
                     node->Checked = true;
                     selectedCount++;
                 }
@@ -805,6 +1501,9 @@ namespace Duplify {
     void MainWindow::ClearCheckedNodes(TreeNodeCollection^ nodes) {
         for each (TreeNode ^ node in nodes) {
             node->Checked = false;
+            if (node->Tag != nullptr) {
+                safe_cast<FileInfo^>(node->Tag)->IsSelected = false;
+            }
             if (node->Nodes->Count > 0) {
                 ClearCheckedNodes(node->Nodes);
             }
@@ -832,6 +1531,15 @@ namespace Duplify {
         btn_move_trash->Enabled = !isScanning && checkedCount > 0;
         btn_permanently_delete->Enabled = !isScanning && checkedCount > 0;
         btn_cancel_scan->Enabled = isScanning && !scanWorker->CancellationPending;
+        btn_export_results->Enabled = !isScanning &&
+            (duplicateGroups->Count > 0 || skippedItems->Count > 0 || (lastScanResult != nullptr && lastScanResult->FilteredFiles > 0));
+        btn_show_skipped->Enabled = !isScanning && skippedItems->Count > 0;
+
+        TreeNode^ selectedNode = treeview_files->SelectedNode;
+        TreeNode^ selectedGroup = selectedNode != nullptr && selectedNode->Parent != nullptr
+            ? selectedNode->Parent : selectedNode;
+        btn_compare_files->Enabled = !isScanning && selectedGroup != nullptr &&
+            selectedGroup->Tag != nullptr && selectedGroup->Nodes->Count > 0;
     }
 
 
@@ -874,6 +1582,9 @@ namespace Duplify {
 
             if (result != 0) {
                 throw gcnew Exception("Error al mover a la papelera. Código: " + result);
+            }
+            if (fileOp.fAnyOperationsAborted) {
+                throw gcnew OperationCanceledException("Windows canceló el movimiento a la papelera.");
             }
         }
         catch (Exception^ ex) {

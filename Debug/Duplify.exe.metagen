@@ -4,6 +4,8 @@ Assembly Duplify, Version=0.0.*, Culture=Todos los idiomas (todos los países):
 	hash=SHA1, flags=PublicKey
 Assembly mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089: 
 	hash=None, flags=None
+Assembly System.Core, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089: 
+	hash=None, flags=None
 Assembly System.Data, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089: 
 	hash=None, flags=None
 Assembly System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089: 
@@ -27,18 +29,45 @@ Class Duplify.FileInfo: AutoLayout, AnsiClass, Class, Public, BeforeFieldInit
     Int64 Size : Public
     System.String Hash : Public
     Boolean IsOriginal : Public
+    Boolean IsSelected : Public
     System.DateTime CreationTime : Public
     System.DateTime LastWriteTime : Public
+Class Duplify.ScanOptions: AutoLayout, AnsiClass, Class, Public, BeforeFieldInit
+    Void .ctor(): PrivateScope, Public, HideBySig, SpecialName, RTSpecialName
+  Fields:
+    System.String ExtensionFilter : Public
+    System.Collections.Generic.List`1[System.String] ExcludedDirectories : Public
+    Int64 MinimumSize : Public
+    Int64 MaximumSize : Public
+    Boolean HasMinimumSize : Public
+    Boolean HasMaximumSize : Public
+    Boolean FollowLinks : Public
+    Boolean IncludeProtectedDirectories : Public
+    System.Action`1[System.String] BeforeHashForTesting : Public
+Class Duplify.ScanRequest: AutoLayout, AnsiClass, Class, Public, BeforeFieldInit
+    Void .ctor(System.String, Duplify.ScanOptions): PrivateScope, Public, HideBySig, SpecialName, RTSpecialName
+  Fields:
+    System.String RootPath : Public
+    Duplify.ScanOptions Options : Public
+Class Duplify.SkippedFileInfo: AutoLayout, AnsiClass, Class, Public, BeforeFieldInit
+    Void .ctor(): PrivateScope, Public, HideBySig, SpecialName, RTSpecialName
+  Fields:
+    System.String Path : Public
+    System.String Reason : Public
 Class Duplify.DuplicateScanResult: AutoLayout, AnsiClass, Class, Public, BeforeFieldInit
     Void .ctor(): PrivateScope, Public, HideBySig, SpecialName, RTSpecialName
   Fields:
     System.Collections.Generic.Dictionary`2[System.String,System.Collections.Generic.List`1[Duplify.FileInfo]] Groups : Public
+    System.Collections.Generic.List`1[Duplify.SkippedFileInfo] SkippedItems : Public
     Int32 SkippedFiles : Public
     Int32 SkippedDirectories : Public
     Int32 SkippedLinkedDirectories : Public
+    Int32 FilteredFiles : Public
 Class Duplify.MainWindow: AutoLayout, AnsiClass, Class, Public, BeforeFieldInit
   :System.Windows.Forms.Form
     Void .ctor(): PrivateScope, Public, HideBySig, SpecialName, RTSpecialName
   Methods:
     MostrarVistaPrevia(String): PrivateScope, Public, HideBySig
     ClearPreviewIfSelected(String): PrivateScope, Public, HideBySig
+    ScanForTesting(String, ScanOptions): PrivateScope, Public, HideBySig
+    ValidateFileForTesting(FileInfo, String&): PrivateScope, Public, HideBySig

@@ -25,6 +25,7 @@ namespace Duplify {
 		{
 			InitializeComponent();
 			InitializeTreeView();
+			ApplyModernTheme();
 			duplicateFiles = gcnew List<FileInfo^>();
 		}
 		void MostrarVistaPrevia(String^ ruta);
@@ -53,6 +54,8 @@ namespace Duplify {
 
 	private: System::Windows::Forms::Button^ btn_move_trash;
 	private: System::Windows::Forms::Button^ btn_permanently_delete;
+	private: System::Windows::Forms::Button^ btn_clear_selection;
+	private: System::Windows::Forms::Button^ btn_cancel_scan;
 	private: System::Windows::Forms::Panel^ panel_preview;
 
 
@@ -105,6 +108,8 @@ namespace Duplify {
 			this->btn_select_duplicates = (gcnew System::Windows::Forms::Button());
 			this->btn_move_trash = (gcnew System::Windows::Forms::Button());
 			this->btn_permanently_delete = (gcnew System::Windows::Forms::Button());
+			this->btn_clear_selection = (gcnew System::Windows::Forms::Button());
+			this->btn_cancel_scan = (gcnew System::Windows::Forms::Button());
 			this->panel_preview = (gcnew System::Windows::Forms::Panel());
 			this->picture_preview = (gcnew System::Windows::Forms::PictureBox());
 			this->video_preview = (gcnew AxWMPLib::AxWindowsMediaPlayer());
@@ -173,6 +178,13 @@ namespace Duplify {
 			this->btn_permanently_delete->Text = L"Permanente";
 			this->btn_permanently_delete->UseVisualStyleBackColor = true;
 			this->btn_permanently_delete->Click += gcnew System::EventHandler(this, &MainWindow::btn_permanently_delete_Click);
+			this->btn_clear_selection->Name = L"btn_clear_selection";
+			this->btn_clear_selection->Text = L"Limpiar selección";
+			this->btn_clear_selection->Click += gcnew System::EventHandler(this, &MainWindow::btn_clear_selection_Click);
+			this->btn_cancel_scan->Name = L"btn_cancel_scan";
+			this->btn_cancel_scan->Text = L"Cancelar escaneo";
+			this->btn_cancel_scan->Visible = false;
+			this->btn_cancel_scan->Click += gcnew System::EventHandler(this, &MainWindow::btn_cancel_scan_Click);
 			// 
 			// panel_preview
 			// 
@@ -240,6 +252,7 @@ namespace Duplify {
 			this->treeview_files->Size = System::Drawing::Size(861, 462);
 			this->treeview_files->TabIndex = 5;
 			this->treeview_files->AfterSelect += gcnew System::Windows::Forms::TreeViewEventHandler(this, &MainWindow::treeview_files_AfterSelect);
+			this->treeview_files->AfterCheck += gcnew System::Windows::Forms::TreeViewEventHandler(this, &MainWindow::treeview_files_AfterCheck);
 			// 
 			// progress_files
 			// 
@@ -353,6 +366,7 @@ namespace Duplify {
 			// scanWorker
 			// 
 			this->scanWorker->WorkerReportsProgress = true;
+			this->scanWorker->WorkerSupportsCancellation = true;
 			this->scanWorker->DoWork += gcnew System::ComponentModel::DoWorkEventHandler(this, &MainWindow::scanWorker_DoWork);
 			this->scanWorker->ProgressChanged += gcnew System::ComponentModel::ProgressChangedEventHandler(this, &MainWindow::scanWorker_ProgressChanged);
 			this->scanWorker->RunWorkerCompleted += gcnew System::ComponentModel::RunWorkerCompletedEventHandler(this, &MainWindow::scanWorker_RunWorkerCompleted);
@@ -402,13 +416,18 @@ namespace Duplify {
 	private:
 		// Métodos privados
 		void InitializeTreeView(); // CAMBIADO
+		void ApplyModernTheme();
 		void InitializeBackgroundWorker();
-		String^ CalculateFileHash(String^ filePath);
+		String^ CalculateFileHash(String^ filePath, BackgroundWorker^ worker);
+		bool AreFilesIdentical(String^ firstPath, String^ secondPath, BackgroundWorker^ worker);
 		String^ FormatFileSize(long long bytes); // Con unidades
 		String^ FormatFileSize(long long bytes, bool includeUnits);
 		void AddGroupToTreeView(String^ hash, List<FileInfo^>^ files); // NUEVO
 		void UpdateStats();
 		void CollectCheckedNodes(TreeNodeCollection^ nodes, List<TreeNode^>^ result);
+		void ClearCheckedNodes(TreeNodeCollection^ nodes);
+		int CountCheckedDuplicateNodes(TreeNodeCollection^ nodes);
+		void UpdateActionButtons();
 		void MoveFileToRecycleBin(String^ filePath);
 		void DetermineOriginal(List<FileInfo^>^ files);
 		// En el archivo .h
@@ -429,12 +448,16 @@ namespace Duplify {
 				duplicateFiles->Clear();
 				totalDuplicateSize = 0;
 				duplicateCount = 0;
+				UpdateStats();
 
 				btn_select_location->Enabled = false;
+				btn_cancel_scan->Enabled = true;
 				progress_files->Value = 0;
 				progress_files->Visible = true;
+				label1->Text = "Preparando el escaneo...";
 
 				scanWorker->RunWorkerAsync(selectedPath);
+				UpdateActionButtons();
 			}
 			else {
 				MessageBox::Show("Ya hay un escaneo en progreso. Por favor espera.");
@@ -443,7 +466,20 @@ namespace Duplify {
 	}
 	private: System::Void btn_select_duplicates_Click(System::Object^ sender, System::EventArgs^ e) {
 		int selectedCount = SelectAllDuplicateNodes(treeview_files->Nodes);
-		MessageBox::Show(String::Format("Se seleccionaron {0} archivos duplicados.", selectedCount));
+		UpdateActionButtons();
+		label1->Text = String::Format("{0} duplicado(s) seleccionado(s).", selectedCount);
+	}
+	private: System::Void btn_clear_selection_Click(System::Object^ sender, System::EventArgs^ e) {
+		ClearCheckedNodes(treeview_files->Nodes);
+		UpdateActionButtons();
+		label1->Text = "Selección limpiada.";
+	}
+	private: System::Void btn_cancel_scan_Click(System::Object^ sender, System::EventArgs^ e) {
+		if (scanWorker->IsBusy && !scanWorker->CancellationPending) {
+			scanWorker->CancelAsync();
+			btn_cancel_scan->Enabled = false;
+			label1->Text = "Cancelando el escaneo...";
+		}
 	}
 	private: System::Void btn_move_trash_Click(System::Object^ sender, System::EventArgs^ e) {
 		List<TreeNode^>^ checkedNodes = gcnew List<TreeNode^>();
@@ -487,6 +523,7 @@ namespace Duplify {
 			}
 
 			UpdateStats();
+			UpdateActionButtons();
 			MessageBox::Show(String::Format("Se movieron {0} archivo(s) a la papelera.", movedCount));
 		}
 	}
@@ -537,6 +574,7 @@ namespace Duplify {
 				}
 
 				UpdateStats();
+				UpdateActionButtons();
 				MessageBox::Show(String::Format("Se eliminaron permanentemente {0} archivo(s).", deletedCount));
 			}
 		}
@@ -547,33 +585,75 @@ namespace Duplify {
 			MostrarVistaPrevia(selectedFile->FullPath);
 		}
 	}
+	private: System::Void treeview_files_AfterCheck(System::Object^ sender, System::Windows::Forms::TreeViewEventArgs^ e) {
+		if (e->Action == TreeViewAction::Unknown) return;
+		if (e->Node->Checked && e->Node->Tag != nullptr) {
+			FileInfo^ fileInfo = safe_cast<FileInfo^>(e->Node->Tag);
+			if (fileInfo->IsOriginal) {
+				e->Node->Checked = false;
+				return;
+			}
+		}
+		UpdateActionButtons();
+	}
 	private: System::Void scanWorker_DoWork(System::Object^ sender, System::ComponentModel::DoWorkEventArgs^ e) {
 		String^ rootPath = safe_cast<String^>(e->Argument);
 		BackgroundWorker^ worker = safe_cast<BackgroundWorker^>(sender);
+		DuplicateScanResult^ scanResult = gcnew DuplicateScanResult();
 
 		try {
-			Dictionary<long long, List<FileInfo^>^>^ sizeGroups = gcnew Dictionary<long long, List<FileInfo^>^>();
+			List<String^>^ filePaths = gcnew List<String^>();
+			System::Collections::Generic::Stack<String^>^ directories =
+				gcnew System::Collections::Generic::Stack<String^>();
+			directories->Push(rootPath);
 
-			array<String^>^ files = Directory::GetFiles(rootPath, "*", SearchOption::AllDirectories);
-			int totalFiles = files->Length;
-			int processedFiles = 0;
+			while (directories->Count > 0) {
+				if (worker->CancellationPending) throw gcnew OperationCanceledException();
+				String^ currentDirectory = directories->Pop();
 
-			for each (String ^ filePath in files) {
-				if (worker->CancellationPending) {
-					e->Cancel = true;
-					return;
+				try {
+					for each (String ^ filePath in Directory::EnumerateFiles(currentDirectory, "*", SearchOption::TopDirectoryOnly)) {
+						filePaths->Add(filePath);
+					}
+				}
+				catch (Exception^) {
+					scanResult->SkippedDirectories++;
 				}
 
 				try {
-					System::IO::FileInfo^ sysFileInfo = gcnew System::IO::FileInfo(filePath);
+					for each (String ^ childDirectory in Directory::EnumerateDirectories(currentDirectory, "*", SearchOption::TopDirectoryOnly)) {
+						try {
+							FileAttributes attributes = File::GetAttributes(childDirectory);
+							if (attributes.HasFlag(FileAttributes::ReparsePoint)) {
+								scanResult->SkippedLinkedDirectories++;
+								continue;
+							}
+							directories->Push(childDirectory);
+						}
+						catch (Exception^) {
+							scanResult->SkippedDirectories++;
+						}
+					}
+				}
+				catch (Exception^) {
+					scanResult->SkippedDirectories++;
+				}
+			}
+
+			Dictionary<long long, List<FileInfo^>^>^ sizeGroups = gcnew Dictionary<long long, List<FileInfo^>^>();
+			for (int i = 0; i < filePaths->Count; i++) {
+				if (worker->CancellationPending) throw gcnew OperationCanceledException();
+				try {
+					System::IO::FileInfo^ systemFile = gcnew System::IO::FileInfo(filePaths[i]);
+					systemFile->Refresh();
 
 					FileInfo^ fileInfo = gcnew FileInfo();
-					fileInfo->FullPath = filePath;
-					fileInfo->Name = Path::GetFileName(filePath);
-					fileInfo->Extension = Path::GetExtension(filePath)->ToLower();
-					fileInfo->Size = sysFileInfo->Length;
-					fileInfo->CreationTime = sysFileInfo->CreationTime;
-					fileInfo->LastWriteTime = sysFileInfo->LastWriteTime;
+					fileInfo->FullPath = filePaths[i];
+					fileInfo->Name = Path::GetFileName(filePaths[i]);
+					fileInfo->Extension = Path::GetExtension(filePaths[i])->ToLower();
+					fileInfo->Size = systemFile->Length;
+					fileInfo->CreationTime = systemFile->CreationTime;
+					fileInfo->LastWriteTime = systemFile->LastWriteTime;
 
 					if (!sizeGroups->ContainsKey(fileInfo->Size)) {
 						sizeGroups[fileInfo->Size] = gcnew List<FileInfo^>();
@@ -581,44 +661,106 @@ namespace Duplify {
 					sizeGroups[fileInfo->Size]->Add(fileInfo);
 				}
 				catch (Exception^) {
-					// Continuar con el siguiente archivo
+					scanResult->SkippedFiles++;
 				}
 
-				processedFiles++;
-				int progress = (processedFiles * 100) / totalFiles;
-				worker->ReportProgress(progress);
+				if (filePaths->Count > 0) {
+					worker->ReportProgress(static_cast<int>((i + 1) * 10.0 / filePaths->Count));
+				}
 			}
 
-			Dictionary<String^, List<FileInfo^>^>^ groupedDuplicates = gcnew Dictionary<String^, List<FileInfo^>^>();
+			long long candidateCount = 0;
+			for each (KeyValuePair<long long, List<FileInfo^>^> ^ sizeGroup in sizeGroups) {
+				if (sizeGroup->Value->Count > 1) candidateCount += sizeGroup->Value->Count;
+			}
 
+			long long processedCandidates = 0;
+			int duplicateGroupNumber = 0;
 			for each (KeyValuePair<long long, List<FileInfo^>^> ^ sizeGroup in sizeGroups) {
 				if (sizeGroup->Value->Count < 2) continue;
 
 				Dictionary<String^, List<FileInfo^>^>^ hashGroups = gcnew Dictionary<String^, List<FileInfo^>^>();
 				for each (FileInfo ^ fileInfo in sizeGroup->Value) {
-					if (worker->CancellationPending) {
-						e->Cancel = true;
-						return;
+					if (worker->CancellationPending) throw gcnew OperationCanceledException();
+					try {
+						System::IO::FileInfo^ systemFile = gcnew System::IO::FileInfo(fileInfo->FullPath);
+						systemFile->Refresh();
+						if (systemFile->Length != fileInfo->Size || systemFile->LastWriteTime != fileInfo->LastWriteTime) {
+							scanResult->SkippedFiles++;
+						}
+						else {
+							fileInfo->Hash = CalculateFileHash(fileInfo->FullPath, worker);
+							systemFile->Refresh();
+							if (systemFile->Length != fileInfo->Size || systemFile->LastWriteTime != fileInfo->LastWriteTime) {
+								scanResult->SkippedFiles++;
+							}
+							else {
+								if (!hashGroups->ContainsKey(fileInfo->Hash)) {
+									hashGroups[fileInfo->Hash] = gcnew List<FileInfo^>();
+								}
+								hashGroups[fileInfo->Hash]->Add(fileInfo);
+							}
+						}
+					}
+					catch (OperationCanceledException^) {
+						throw;
+					}
+					catch (Exception^) {
+						scanResult->SkippedFiles++;
 					}
 
-					fileInfo->Hash = CalculateFileHash(fileInfo->FullPath);
-					if (fileInfo->Hash == nullptr) continue;
-
-					if (!hashGroups->ContainsKey(fileInfo->Hash)) {
-						hashGroups[fileInfo->Hash] = gcnew List<FileInfo^>();
+					processedCandidates++;
+					if (candidateCount > 0) {
+						worker->ReportProgress(10 + static_cast<int>(processedCandidates * 80 / candidateCount));
 					}
-					hashGroups[fileInfo->Hash]->Add(fileInfo);
 				}
 
-				for each (KeyValuePair<String^, List<FileInfo^>^> ^ kvp in hashGroups) {
-					if (kvp->Value->Count > 1) {
-						DetermineOriginal(kvp->Value);
-						groupedDuplicates[kvp->Key] = kvp->Value;
+				for each (KeyValuePair<String^, List<FileInfo^>^> ^ hashGroup in hashGroups) {
+					List<List<FileInfo^>^>^ exactGroups = gcnew List<List<FileInfo^>^>();
+					for each (FileInfo ^ candidate in hashGroup->Value) {
+						bool matched = false;
+						bool comparisonFailed = false;
+						for each (List<FileInfo^> ^ exactGroup in exactGroups) {
+							try {
+								if (AreFilesIdentical(candidate->FullPath, exactGroup[0]->FullPath, worker)) {
+									exactGroup->Add(candidate);
+									matched = true;
+									break;
+								}
+							}
+							catch (OperationCanceledException^) {
+								throw;
+							}
+							catch (Exception^) {
+								scanResult->SkippedFiles++;
+								comparisonFailed = true;
+								break;
+							}
+						}
+
+						if (!matched && !comparisonFailed) {
+							List<FileInfo^>^ exactGroup = gcnew List<FileInfo^>();
+							exactGroup->Add(candidate);
+							exactGroups->Add(exactGroup);
+						}
+					}
+
+					for each (List<FileInfo^> ^ exactGroup in exactGroups) {
+						if (exactGroup->Count > 1) {
+							DetermineOriginal(exactGroup);
+							String^ groupKey = "group_" + duplicateGroupNumber.ToString();
+							duplicateGroupNumber++;
+							scanResult->Groups[groupKey] = exactGroup;
+						}
 					}
 				}
 			}
 
-			e->Result = groupedDuplicates;
+			worker->ReportProgress(100);
+			e->Result = scanResult;
+		}
+		catch (OperationCanceledException^) {
+			e->Cancel = true;
 		}
 		catch (Exception^ ex) {
 			e->Result = ex;
@@ -626,28 +768,33 @@ namespace Duplify {
 	}
 	private: System::Void scanWorker_ProgressChanged(System::Object^ sender, System::ComponentModel::ProgressChangedEventArgs^ e) {
 		progress_files->Value = e->ProgressPercentage;
+		label1->Text = scanWorker->CancellationPending
+			? "Cancelando el escaneo..."
+			: String::Format("Buscando duplicados... {0}%", e->ProgressPercentage);
 	}
 	private: System::Void scanWorker_RunWorkerCompleted(System::Object^ sender, System::ComponentModel::RunWorkerCompletedEventArgs^ e) {
 		btn_select_location->Enabled = true;
 		progress_files->Value = 0;
 		progress_files->Style = ProgressBarStyle::Continuous;
+		UpdateActionButtons();
 
 		if (e->Error != nullptr || dynamic_cast<Exception^>(e->Result)) {
+			label1->Text = "El escaneo no pudo completarse.";
 			MessageBox::Show("Error durante el escaneo: " +
 				(e->Error ? e->Error->Message : safe_cast<Exception^>(e->Result)->Message));
 			return;
 		}
 
 		if (e->Cancelled) {
+			label1->Text = "Escaneo cancelado.";
 			MessageBox::Show("Escaneo cancelado");
 			return;
 		}
 
-		Dictionary<String^, List<FileInfo^>^>^ groupedDuplicates = safe_cast<Dictionary<String^, List<FileInfo^>^>^>(e->Result);
+		DuplicateScanResult^ scanResult = safe_cast<DuplicateScanResult^>(e->Result);
 
-		for each (KeyValuePair<String^, List<FileInfo^>^> ^ group in groupedDuplicates) {
-			// VERIFICAR QUE LA LISTA NO ESTÉ VACÍA
-			if (group->Value->Count > 0) {
+		for each (KeyValuePair<String^, List<FileInfo^>^> ^ group in scanResult->Groups) {
+			if (group->Value->Count > 1) {
 				AddGroupToTreeView(group->Key, group->Value);
 
 				totalDuplicateSize += (group->Value->Count - 1) * group->Value[0]->Size;
@@ -656,7 +803,25 @@ namespace Duplify {
 		}
 
 		UpdateStats();
-		MessageBox::Show(String::Format("Escaneo completado. Se encontraron {0} archivos duplicados.", duplicateCount));
+		UpdateActionButtons();
+		String^ message = String::Format("Escaneo completado. Se encontraron {0} archivos duplicados.", duplicateCount);
+		if (duplicateCount == 0) {
+			label1->Text = "No se encontraron archivos duplicados.";
+		}
+		bool scanIncomplete = scanResult->SkippedFiles > 0 || scanResult->SkippedDirectories > 0 ||
+			scanResult->SkippedLinkedDirectories > 0;
+		if (scanIncomplete) {
+			message += String::Format(
+				"\n\nEl resultado puede estar incompleto: {0} archivo(s) no pudieron leerse o cambiaron durante el escaneo, " +
+				"{1} carpeta(s) no pudieron examinarse y {2} carpeta(s) enlazadas se omitieron para evitar ciclos.",
+				scanResult->SkippedFiles, scanResult->SkippedDirectories, scanResult->SkippedLinkedDirectories);
+		}
+		if (duplicateCount > 0) {
+			label1->Text = String::Format("Escaneo completado: {0} duplicado(s).", duplicateCount);
+		}
+		if (scanIncomplete) {
+			MessageBox::Show(message, "Resultado del escaneo", MessageBoxButtons::OK, MessageBoxIcon::Warning);
+		}
 	}
 };
 }

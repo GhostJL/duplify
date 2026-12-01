@@ -223,21 +223,272 @@ namespace Duplify {
 
     void MainWindow::InitializeTreeView() {
         treeview_files->Nodes->Clear();
-
-        // Configuración básica
         treeview_files->FullRowSelect = true;
         treeview_files->HideSelection = false;
         treeview_files->CheckBoxes = true;
-        treeview_files->ShowLines = true;
+        treeview_files->ShowLines = false;
         treeview_files->ShowPlusMinus = true;
-        treeview_files->ShowRootLines = true;
-
-        // QUITAR el Dock completamente
-        // treeview_files->Dock = DockStyle::None;
+        treeview_files->ShowRootLines = false;
+        treeview_files->BorderStyle = BorderStyle::None;
+        treeview_files->ItemHeight = 28;
+        treeview_files->BackColor = Color::White;
+        treeview_files->ForeColor = Color::FromArgb(51, 65, 85);
+        treeview_files->Font = gcnew Drawing::Font("Segoe UI", 9.0f);
 
         imageList = gcnew ImageList();
         imageList->ImageSize = System::Drawing::Size(16, 16);
         treeview_files->ImageList = imageList;
+    }
+
+    void MainWindow::ApplyModernTheme() {
+        Color background = Color::FromArgb(245, 247, 250);
+        Color primary = Color::FromArgb(37, 99, 235);
+        Color textPrimary = Color::FromArgb(30, 41, 59);
+        Color textSecondary = Color::FromArgb(100, 116, 139);
+        Color border = Color::FromArgb(226, 232, 240);
+        Drawing::Font^ bodyFont = gcnew Drawing::Font("Segoe UI", 9.0f);
+        Drawing::Font^ sectionFont = gcnew Drawing::Font("Segoe UI Semibold", 10.0f);
+
+        this->SuspendLayout();
+        this->Controls->Clear();
+        this->BackColor = background;
+        this->Font = bodyFont;
+        this->Text = L"Duplify — Buscador de duplicados";
+        this->StartPosition = FormStartPosition::CenterScreen;
+        this->ClientSize = Drawing::Size(1280, 760);
+        this->MinimumSize = Drawing::Size(960, 640);
+
+        TableLayoutPanel^ layout = gcnew TableLayoutPanel();
+        layout->Dock = DockStyle::Fill;
+        layout->Padding = System::Windows::Forms::Padding(24, 18, 24, 18);
+        layout->ColumnCount = 1;
+        layout->RowCount = 4;
+        layout->ColumnStyles->Add(gcnew ColumnStyle(SizeType::Percent, 100.0f));
+        layout->RowStyles->Add(gcnew RowStyle(SizeType::Absolute, 58.0f));
+        layout->RowStyles->Add(gcnew RowStyle(SizeType::Absolute, 50.0f));
+        layout->RowStyles->Add(gcnew RowStyle(SizeType::Percent, 100.0f));
+        layout->RowStyles->Add(gcnew RowStyle(SizeType::Absolute, 68.0f));
+
+        Panel^ header = gcnew Panel();
+        header->Dock = DockStyle::Fill;
+        Label^ title = gcnew Label();
+        title->Text = L"Duplify";
+        title->Font = gcnew Drawing::Font("Segoe UI Semibold", 20.0f);
+        title->ForeColor = textPrimary;
+        title->AutoSize = true;
+        title->Location = Drawing::Point(0, 0);
+        Label^ subtitle = gcnew Label();
+        subtitle->Text = L"Encuentra y administra archivos duplicados";
+        subtitle->Font = bodyFont;
+        subtitle->ForeColor = textSecondary;
+        subtitle->AutoSize = true;
+        subtitle->Location = Drawing::Point(2, 34);
+        header->Controls->Add(subtitle);
+        header->Controls->Add(title);
+
+        FlowLayoutPanel^ actions = gcnew FlowLayoutPanel();
+        actions->Dock = DockStyle::Fill;
+        actions->FlowDirection = FlowDirection::LeftToRight;
+        actions->WrapContents = false;
+        actions->Padding = System::Windows::Forms::Padding(0, 5, 0, 5);
+        actions->BackColor = background;
+        actions->Controls->Add(btn_select_location);
+        actions->Controls->Add(btn_select_duplicates);
+        actions->Controls->Add(btn_clear_selection);
+        actions->Controls->Add(btn_move_trash);
+        actions->Controls->Add(btn_permanently_delete);
+        actions->Controls->Add(btn_cancel_scan);
+
+        array<Button^>^ buttons = { btn_select_location, btn_select_duplicates, btn_clear_selection,
+            btn_move_trash, btn_permanently_delete, btn_cancel_scan };
+        for each (Button ^ button in buttons) {
+            button->AutoSize = false;
+            int buttonWidth = button == btn_select_location ? 144 :
+                (button == btn_select_duplicates ? 148 :
+                    (button == btn_clear_selection ? 116 :
+                        (button == btn_move_trash ? 132 :
+                            (button == btn_permanently_delete ? 165 : 124))));
+            button->Size = Drawing::Size(buttonWidth, 38);
+            button->Margin = System::Windows::Forms::Padding(0, 0, 10, 0);
+            button->Padding = System::Windows::Forms::Padding(10, 0, 10, 0);
+            button->Font = gcnew Drawing::Font("Segoe UI Semibold", 9.0f);
+            button->FlatStyle = FlatStyle::Flat;
+            button->FlatAppearance->BorderSize = 0;
+            button->UseVisualStyleBackColor = false;
+            button->Cursor = Cursors::Hand;
+        }
+        btn_select_location->Text = L"Seleccionar carpeta";
+        btn_select_location->BackColor = primary;
+        btn_select_location->ForeColor = Color::White;
+        btn_select_location->FlatAppearance->MouseOverBackColor = Color::FromArgb(29, 78, 216);
+        btn_select_duplicates->Text = L"Seleccionar duplicados";
+        btn_select_duplicates->BackColor = Color::White;
+        btn_select_duplicates->ForeColor = textPrimary;
+        btn_select_duplicates->FlatAppearance->BorderSize = 1;
+        btn_select_duplicates->FlatAppearance->BorderColor = border;
+        btn_select_duplicates->FlatAppearance->MouseOverBackColor = Color::FromArgb(241, 245, 249);
+        btn_clear_selection->Text = L"Limpiar selección";
+        btn_clear_selection->BackColor = Color::White;
+        btn_clear_selection->ForeColor = textSecondary;
+        btn_clear_selection->FlatAppearance->BorderSize = 1;
+        btn_clear_selection->FlatAppearance->BorderColor = border;
+        btn_clear_selection->FlatAppearance->MouseOverBackColor = Color::FromArgb(241, 245, 249);
+        btn_move_trash->Text = L"Mover a papelera";
+        btn_move_trash->BackColor = Color::FromArgb(255, 247, 237);
+        btn_move_trash->ForeColor = Color::FromArgb(180, 83, 9);
+        btn_move_trash->FlatAppearance->MouseOverBackColor = Color::FromArgb(254, 243, 199);
+        btn_permanently_delete->Text = L"Eliminar permanentemente";
+        btn_permanently_delete->BackColor = Color::FromArgb(254, 242, 242);
+        btn_permanently_delete->ForeColor = Color::FromArgb(185, 28, 28);
+        btn_permanently_delete->FlatAppearance->MouseOverBackColor = Color::FromArgb(254, 226, 226);
+        btn_cancel_scan->Text = L"Cancelar escaneo";
+        btn_cancel_scan->Visible = true;
+        btn_cancel_scan->BackColor = Color::FromArgb(241, 245, 249);
+        btn_cancel_scan->ForeColor = textSecondary;
+        btn_cancel_scan->FlatAppearance->BorderSize = 1;
+        btn_cancel_scan->FlatAppearance->BorderColor = border;
+
+        TableLayoutPanel^ content = gcnew TableLayoutPanel();
+        content->Dock = DockStyle::Fill;
+        content->ColumnCount = 2;
+        content->RowCount = 1;
+        content->Padding = System::Windows::Forms::Padding(0, 6, 0, 6);
+        content->ColumnStyles->Add(gcnew ColumnStyle(SizeType::Percent, 64.0f));
+        content->ColumnStyles->Add(gcnew ColumnStyle(SizeType::Percent, 36.0f));
+        content->RowStyles->Add(gcnew RowStyle(SizeType::Percent, 100.0f));
+
+        TableLayoutPanel^ resultsCard = gcnew TableLayoutPanel();
+        resultsCard->Dock = DockStyle::Fill;
+        resultsCard->BackColor = Color::White;
+        resultsCard->Padding = System::Windows::Forms::Padding(12);
+        resultsCard->Margin = System::Windows::Forms::Padding(0, 0, 8, 0);
+        resultsCard->BorderStyle = BorderStyle::FixedSingle;
+        resultsCard->ColumnCount = 1;
+        resultsCard->RowCount = 2;
+        resultsCard->ColumnStyles->Add(gcnew ColumnStyle(SizeType::Percent, 100.0f));
+        resultsCard->RowStyles->Add(gcnew RowStyle(SizeType::Absolute, 36.0f));
+        resultsCard->RowStyles->Add(gcnew RowStyle(SizeType::Percent, 100.0f));
+        Label^ resultsTitle = gcnew Label();
+        resultsTitle->Text = L"Resultados";
+        resultsTitle->Font = sectionFont;
+        resultsTitle->ForeColor = textPrimary;
+        resultsTitle->Dock = DockStyle::Fill;
+        resultsTitle->TextAlign = ContentAlignment::MiddleLeft;
+        treeview_files->Dock = DockStyle::Fill;
+        treeview_files->Margin = System::Windows::Forms::Padding(0);
+        resultsCard->Controls->Add(resultsTitle, 0, 0);
+        resultsCard->Controls->Add(treeview_files, 0, 1);
+
+        TableLayoutPanel^ previewCard = gcnew TableLayoutPanel();
+        previewCard->Dock = DockStyle::Fill;
+        previewCard->BackColor = Color::White;
+        previewCard->Padding = System::Windows::Forms::Padding(12);
+        previewCard->Margin = System::Windows::Forms::Padding(8, 0, 0, 0);
+        previewCard->BorderStyle = BorderStyle::FixedSingle;
+        previewCard->ColumnCount = 1;
+        previewCard->RowCount = 2;
+        previewCard->ColumnStyles->Add(gcnew ColumnStyle(SizeType::Percent, 100.0f));
+        previewCard->RowStyles->Add(gcnew RowStyle(SizeType::Absolute, 36.0f));
+        previewCard->RowStyles->Add(gcnew RowStyle(SizeType::Percent, 100.0f));
+        label2->Text = L"Vista previa";
+        label2->Font = sectionFont;
+        label2->ForeColor = textPrimary;
+        label2->Dock = DockStyle::Fill;
+        label2->TextAlign = ContentAlignment::MiddleLeft;
+        panel_preview->Dock = DockStyle::Fill;
+        panel_preview->Margin = System::Windows::Forms::Padding(0);
+        panel_preview->BackColor = Color::White;
+        text_preview->ReadOnly = true;
+        text_preview->BorderStyle = BorderStyle::None;
+        text_preview->BackColor = Color::FromArgb(248, 250, 252);
+        text_preview->Font = gcnew Drawing::Font("Consolas", 9.0f);
+        previewCard->Controls->Add(label2, 0, 0);
+        previewCard->Controls->Add(panel_preview, 0, 1);
+        content->Controls->Add(resultsCard, 0, 0);
+        content->Controls->Add(previewCard, 1, 0);
+
+        TableLayoutPanel^ footer = gcnew TableLayoutPanel();
+        footer->Dock = DockStyle::Fill;
+        footer->ColumnCount = 3;
+        footer->RowCount = 1;
+        footer->ColumnStyles->Add(gcnew ColumnStyle(SizeType::Percent, 60.0f));
+        footer->ColumnStyles->Add(gcnew ColumnStyle(SizeType::Percent, 22.0f));
+        footer->ColumnStyles->Add(gcnew ColumnStyle(SizeType::Percent, 18.0f));
+        footer->RowStyles->Add(gcnew RowStyle(SizeType::Percent, 100.0f));
+
+        TableLayoutPanel^ statusCard = gcnew TableLayoutPanel();
+        statusCard->Dock = DockStyle::Fill;
+        statusCard->ColumnCount = 1;
+        statusCard->RowCount = 2;
+        statusCard->Padding = System::Windows::Forms::Padding(0, 4, 16, 4);
+        statusCard->ColumnStyles->Add(gcnew ColumnStyle(SizeType::Percent, 100.0f));
+        statusCard->RowStyles->Add(gcnew RowStyle(SizeType::Percent, 55.0f));
+        statusCard->RowStyles->Add(gcnew RowStyle(SizeType::Percent, 45.0f));
+        label1->Text = L"Selecciona una carpeta para empezar";
+        label1->Font = bodyFont;
+        label1->ForeColor = textSecondary;
+        label1->Dock = DockStyle::Fill;
+        label1->TextAlign = ContentAlignment::MiddleLeft;
+        progress_files->Dock = DockStyle::Fill;
+        progress_files->Height = 8;
+        progress_files->Margin = System::Windows::Forms::Padding(0, 4, 0, 0);
+        progress_files->Style = ProgressBarStyle::Continuous;
+        statusCard->Controls->Add(label1, 0, 0);
+        statusCard->Controls->Add(progress_files, 0, 1);
+
+        Panel^ sizeCard = gcnew Panel();
+        sizeCard->Dock = DockStyle::Fill;
+        sizeCard->Padding = System::Windows::Forms::Padding(10, 4, 4, 4);
+        label3->Text = L"Espacio recuperable";
+        label3->Font = gcnew Drawing::Font("Segoe UI", 8.0f);
+        label3->ForeColor = textSecondary;
+        label3->Location = Drawing::Point(10, 4);
+        label3->AutoSize = true;
+        FlowLayoutPanel^ sizeValue = gcnew FlowLayoutPanel();
+        sizeValue->Dock = DockStyle::Bottom;
+        sizeValue->Height = 32;
+        sizeValue->WrapContents = false;
+        sizeValue->FlowDirection = FlowDirection::LeftToRight;
+        sizeValue->BackColor = Color::Transparent;
+        size->Font = gcnew Drawing::Font("Segoe UI Semibold", 15.0f);
+        size->ForeColor = textPrimary;
+        size->AutoSize = true;
+        size->Margin = System::Windows::Forms::Padding(0, 0, 3, 0);
+        size_units->Font = bodyFont;
+        size_units->ForeColor = textSecondary;
+        size_units->AutoSize = true;
+        size_units->Margin = System::Windows::Forms::Padding(0, 10, 0, 0);
+        sizeValue->Controls->Add(size);
+        sizeValue->Controls->Add(size_units);
+        sizeCard->Controls->Add(sizeValue);
+        sizeCard->Controls->Add(label3);
+
+        Panel^ countCard = gcnew Panel();
+        countCard->Dock = DockStyle::Fill;
+        countCard->Padding = System::Windows::Forms::Padding(10, 4, 0, 4);
+        label5->Text = L"Duplicados";
+        label5->Font = gcnew Drawing::Font("Segoe UI", 8.0f);
+        label5->ForeColor = textSecondary;
+        label5->Location = Drawing::Point(10, 4);
+        label5->AutoSize = true;
+        quantity->Font = gcnew Drawing::Font("Segoe UI Semibold", 15.0f);
+        quantity->ForeColor = textPrimary;
+        quantity->AutoSize = true;
+        quantity->Dock = DockStyle::Bottom;
+        quantity->Location = Drawing::Point(10, 28);
+        countCard->Controls->Add(quantity);
+        countCard->Controls->Add(label5);
+
+        footer->Controls->Add(statusCard, 0, 0);
+        footer->Controls->Add(sizeCard, 1, 0);
+        footer->Controls->Add(countCard, 2, 0);
+        layout->Controls->Add(header, 0, 0);
+        layout->Controls->Add(actions, 0, 1);
+        layout->Controls->Add(content, 0, 2);
+        layout->Controls->Add(footer, 0, 3);
+        this->Controls->Add(layout);
+        this->ResumeLayout(true);
+        UpdateActionButtons();
     }
 
     void MainWindow::InitializeBackgroundWorker() {
@@ -250,25 +501,81 @@ namespace Duplify {
         scanWorker->RunWorkerCompleted += gcnew RunWorkerCompletedEventHandler(this, &MainWindow::scanWorker_RunWorkerCompleted);
     }
 
-    String^ MainWindow::CalculateFileHash(String^ filePath) {
-        try {
-            FileStream^ stream = gcnew FileStream(filePath, FileMode::Open, FileAccess::Read,
-                FileShare::ReadWrite);
-            SHA256^ sha256 = SHA256::Create();
+    String^ MainWindow::CalculateFileHash(String^ filePath, BackgroundWorker^ worker) {
+        FileStream^ stream = nullptr;
+        SHA256^ sha256 = nullptr;
 
-            array<Byte>^ hashBytes = sha256->ComputeHash(stream);
+        try {
+            stream = gcnew FileStream(filePath, FileMode::Open, FileAccess::Read, FileShare::Read);
+            sha256 = SHA256::Create();
+            array<Byte>^ buffer = gcnew array<Byte>(1024 * 1024);
+            int bytesRead = 0;
+
+            while ((bytesRead = stream->Read(buffer, 0, buffer->Length)) > 0) {
+                if (worker->CancellationPending) {
+                    throw gcnew OperationCanceledException();
+                }
+                sha256->TransformBlock(buffer, 0, bytesRead, buffer, 0);
+            }
+
+            array<Byte>^ emptyBuffer = gcnew array<Byte>(0);
+            sha256->TransformFinalBlock(emptyBuffer, 0, 0);
+            array<Byte>^ hashBytes = sha256->Hash;
             StringBuilder^ sb = gcnew StringBuilder(hashBytes->Length * 2);
 
             for each (Byte b in hashBytes) {
                 sb->Append(b.ToString("x2"));
             }
 
-            stream->Close();
-            delete sha256;
             return sb->ToString();
         }
-        catch (Exception^) {
-            return nullptr;
+        finally {
+            if (stream != nullptr) delete stream;
+            if (sha256 != nullptr) delete sha256;
+        }
+    }
+
+    bool MainWindow::AreFilesIdentical(String^ firstPath, String^ secondPath, BackgroundWorker^ worker) {
+        FileStream^ first = nullptr;
+        FileStream^ second = nullptr;
+
+        try {
+            first = gcnew FileStream(firstPath, FileMode::Open, FileAccess::Read, FileShare::Read);
+            second = gcnew FileStream(secondPath, FileMode::Open, FileAccess::Read, FileShare::Read);
+            if (first->Length != second->Length) return false;
+
+            array<Byte>^ firstBuffer = gcnew array<Byte>(64 * 1024);
+            array<Byte>^ secondBuffer = gcnew array<Byte>(64 * 1024);
+
+            while (true) {
+                if (worker->CancellationPending) {
+                    throw gcnew OperationCanceledException();
+                }
+
+                int firstRead = 0;
+                int secondRead = 0;
+                while (firstRead < firstBuffer->Length) {
+                    int count = first->Read(firstBuffer, firstRead, firstBuffer->Length - firstRead);
+                    if (count == 0) break;
+                    firstRead += count;
+                }
+                while (secondRead < secondBuffer->Length) {
+                    int count = second->Read(secondBuffer, secondRead, secondBuffer->Length - secondRead);
+                    if (count == 0) break;
+                    secondRead += count;
+                }
+
+                if (firstRead != secondRead) return false;
+                if (firstRead == 0) return true;
+
+                for (int i = 0; i < firstRead; i++) {
+                    if (firstBuffer[i] != secondBuffer[i]) return false;
+                }
+            }
+        }
+        finally {
+            if (first != nullptr) delete first;
+            if (second != nullptr) delete second;
         }
     }
 
@@ -326,7 +633,8 @@ namespace Duplify {
 
         TreeNode^ parentNode = gcnew TreeNode();
         parentNode->Tag = original;
-        parentNode->BackColor = Color::LightGreen;
+        parentNode->BackColor = Color::FromArgb(236, 253, 245);
+        parentNode->ForeColor = Color::FromArgb(21, 94, 67);
 
         // Formato completo para el nodo padre (original)
         String^ fileType = Path::GetExtension(original->Name)->ToUpper();
@@ -354,7 +662,8 @@ namespace Duplify {
     void MainWindow::AddFileToTreeView(FileInfo^ fileInfo, bool isOriginal, TreeNode^ parentNode, long long groupDuplicateSize) {
         TreeNode^ node = gcnew TreeNode();
         node->Tag = fileInfo;
-        node->BackColor = isOriginal ? Color::LightGreen : Color::LightPink;
+        node->BackColor = isOriginal ? Color::FromArgb(236, 253, 245) : Color::FromArgb(255, 244, 242);
+        node->ForeColor = isOriginal ? Color::FromArgb(21, 94, 67) : Color::FromArgb(153, 27, 27);
 
         // Formato completo para los nodos
         String^ fileType = Path::GetExtension(fileInfo->Name)->ToUpper();
@@ -493,7 +802,39 @@ namespace Duplify {
         return selectedCount;
     }
 
-    
+    void MainWindow::ClearCheckedNodes(TreeNodeCollection^ nodes) {
+        for each (TreeNode ^ node in nodes) {
+            node->Checked = false;
+            if (node->Nodes->Count > 0) {
+                ClearCheckedNodes(node->Nodes);
+            }
+        }
+    }
+
+    int MainWindow::CountCheckedDuplicateNodes(TreeNodeCollection^ nodes) {
+        int checkedCount = 0;
+        for each (TreeNode ^ node in nodes) {
+            if (node->Checked && node->Tag != nullptr) {
+                FileInfo^ fileInfo = safe_cast<FileInfo^>(node->Tag);
+                if (!fileInfo->IsOriginal) checkedCount++;
+            }
+            checkedCount += CountCheckedDuplicateNodes(node->Nodes);
+        }
+        return checkedCount;
+    }
+
+    void MainWindow::UpdateActionButtons() {
+        int checkedCount = CountCheckedDuplicateNodes(treeview_files->Nodes);
+        bool isScanning = scanWorker != nullptr && scanWorker->IsBusy;
+        btn_select_location->Enabled = !isScanning;
+        btn_select_duplicates->Enabled = !isScanning && duplicateCount > 0;
+        btn_clear_selection->Enabled = !isScanning && checkedCount > 0;
+        btn_move_trash->Enabled = !isScanning && checkedCount > 0;
+        btn_permanently_delete->Enabled = !isScanning && checkedCount > 0;
+        btn_cancel_scan->Enabled = isScanning && !scanWorker->CancellationPending;
+    }
+
+
     // Método para recolectar todos los nodos checked recursivamente
     void MainWindow::CollectCheckedNodes(TreeNodeCollection^ nodes, List<TreeNode^>^ result) {
         for each (TreeNode ^ node in nodes) {

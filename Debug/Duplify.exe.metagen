@@ -29,6 +29,13 @@ Class Duplify.FileInfo: AutoLayout, AnsiClass, Class, Public, BeforeFieldInit
     Boolean IsOriginal : Public
     System.DateTime CreationTime : Public
     System.DateTime LastWriteTime : Public
+Class Duplify.DuplicateScanResult: AutoLayout, AnsiClass, Class, Public, BeforeFieldInit
+    Void .ctor(): PrivateScope, Public, HideBySig, SpecialName, RTSpecialName
+  Fields:
+    System.Collections.Generic.Dictionary`2[System.String,System.Collections.Generic.List`1[Duplify.FileInfo]] Groups : Public
+    Int32 SkippedFiles : Public
+    Int32 SkippedDirectories : Public
+    Int32 SkippedLinkedDirectories : Public
 Class Duplify.MainWindow: AutoLayout, AnsiClass, Class, Public, BeforeFieldInit
   :System.Windows.Forms.Form
     Void .ctor(): PrivateScope, Public, HideBySig, SpecialName, RTSpecialName
